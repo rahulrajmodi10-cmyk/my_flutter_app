@@ -15,9 +15,11 @@ hotel, backed by **Supabase** for realtime multi-device entry.
 
 ## Setup
 
-1. Create a Supabase project, then run [`supabase/schema.sql`](supabase/schema.sql)
-   and [`supabase/seed_rooms.sql`](supabase/seed_rooms.sql) (32 rooms, 3 floors,
-   4 categories, billable extras) in the SQL editor.
+1. Create a Supabase project, then run, in order: [`supabase/schema.sql`](supabase/schema.sql),
+   [`supabase/seed_rooms.sql`](supabase/seed_rooms.sql) (32 rooms, 3 floors,
+   4 categories, billable extras), and [`supabase/night_audit.sql`](supabase/night_audit.sql)
+   (auto-posts room charges nightly via pg_cron — enable the extension first, then
+   uncomment the `cron.schedule` line).
    Create private storage buckets: `id-docs`, `guest-photos`, `invoices`.
 2. Create staff accounts in Supabase Auth (email + PIN as password) and insert
    rows into `staff` with the same `id` and a role.

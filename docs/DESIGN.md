@@ -77,8 +77,9 @@ lib/
 ## Setup
 
 Run `supabase/schema.sql`, then `supabase/seed_rooms.sql` (seeds 4 categories,
-32 rooms across floors 1–3, and billable extras). Create private storage
-buckets: `id-docs`, `guest-photos`, `invoices`.
+32 rooms across floors 1–3, and billable extras), then `supabase/night_audit.sql`
+(nightly auto-posting of room charges via pg_cron, idempotent). Create private
+storage buckets: `id-docs`, `guest-photos`, `invoices`.
 
 ## Run
 
