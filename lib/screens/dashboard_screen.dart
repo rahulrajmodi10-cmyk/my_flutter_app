@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -57,7 +57,7 @@ class DashboardScreen extends ConsumerWidget {
           child: Text('Signed in as ${s.name} (${s.role})', textAlign: TextAlign.center),
         ),
         loading: () => null,
-        error: (_, __) => null,
+        error: (_, _) => null,
       ),
     );
   }

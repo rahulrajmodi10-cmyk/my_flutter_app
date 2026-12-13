@@ -21,22 +21,28 @@ final activeBookingsProvider = StreamProvider<List<Booking>>((ref) {
   return ref.watch(dbProvider).activeBookingsStream();
 });
 
-/// Rooms joined with their category for display.
-final roomBoardProvider = StreamProvider<List<RoomWithCategory>>((ref) {
-  final rooms = ref.watch(roomsProvider);
-  final cats = ref.watch(categoriesProvider);
-  return rooms.asyncExpand((roomList) async* {
-    final catList = cats.asData?.value ?? await ref.read(categoriesProvider.future);
-    yield roomList
+const _fallbackCategory = RoomCategory(
+  id: '',
+  name: '—',
+  basePrice: 0,
+  sacCode: '996331',
+  gstRate: 12,
+);
+
+/// Rooms joined with their category for display; re-emits on every realtime change.
+final roomBoardProvider = StreamProvider<List<RoomWithCategory>>((ref) async* {
+  final cats = await ref.watch(categoriesProvider.future);
+  await for (final rooms in ref.watch(dbProvider).roomsStream()) {
+    yield rooms
         .map((r) => RoomWithCategory(
               room: r,
-              category: catList.firstWhere(
-                (c) => c.id == r.categoryId,
-                orElse: () => catList.first,
-              ),
+              category: cats.isEmpty
+                  ? _fallbackCategory
+                  : cats.firstWhere((c) => c.id == r.categoryId,
+                      orElse: () => cats.first),
             ))
         .toList();
-  });
+  }
 });
 
 class RoomWithCategory {

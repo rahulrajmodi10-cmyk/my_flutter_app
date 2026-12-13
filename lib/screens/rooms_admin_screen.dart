@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../providers/auth_provider.dart';
@@ -11,7 +11,6 @@ class RoomsAdminScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final db = ref.watch(dbProvider);
     final board = ref.watch(roomBoardProvider);
     final cats = ref.watch(categoriesProvider);
     final staff = ref.watch(staffProvider);
@@ -48,7 +47,7 @@ class RoomsAdminScreen extends ConsumerWidget {
               ),
             ),
             loading: () => const LinearProgressIndicator(),
-            error: (_, __) => const SizedBox.shrink(),
+            error: (_, _) => const SizedBox.shrink(),
           ),
           const Divider(height: 1),
           Expanded(
@@ -100,6 +99,7 @@ class RoomsAdminScreen extends ConsumerWidget {
   Future<void> _addRoom(BuildContext context, WidgetRef ref) async {
     final db = ref.read(dbProvider);
     final cats = await ref.read(categoriesProvider.future);
+    if (!context.mounted || cats.isEmpty) return;
     final number = TextEditingController();
     final floor = TextEditingController(text: '1');
     String? catId = cats.isNotEmpty ? cats.first.id : null;

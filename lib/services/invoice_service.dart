@@ -3,8 +3,6 @@ import 'dart:typed_data';
 import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
-import 'package:qr_flutter/qr_flutter.dart';
-import 'package:flutter/widgets.dart';
 
 import '../models/booking.dart';
 import '../models/guest.dart';
@@ -79,11 +77,6 @@ class InvoiceService {
     required GstInvoice invoice,
   }) async {
     final doc = pw.Document();
-    final qrPainter = QrPainter(
-      data: invoice.number,
-      version: QrVersions.auto,
-      gapless: true,
-    );
 
     doc.addPage(
       pw.Page(
@@ -107,7 +100,7 @@ class InvoiceService {
             pw.Text(
                 'Stay: ${DateFormat('dd-MM-yyyy').format(booking.checkIn)} → ${DateFormat('dd-MM-yyyy').format(booking.checkOut)} (${booking.nights} nights)'),
             pw.SizedBox(height: 12),
-            pw.Table.fromTextArray(
+            pw.TableHelper.fromTextArray(
               headers: ['Description', 'SAC', 'Taxable', 'GST %', 'Tax'],
               data: invoice.lines
                   .map((l) => [
@@ -132,12 +125,11 @@ class InvoiceService {
                     style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
                 pw.Text('Amount in words: ${amountInWords(invoice.total)}'),
               ]),
-              pw.Container(
+              pw.BarcodeWidget(
+                barcode: pw.Barcode.qrCode(),
+                data: invoice.number,
                 width: 80,
                 height: 80,
-                child: pw.CustomPaint(
-                  painter: _QrPdfPainter(qrPainter),
-                ),
               ),
             ]),
             pw.Spacer(),
@@ -147,31 +139,5 @@ class InvoiceService {
       ),
     );
     return doc.save();
-  }
-}
-
-/// Paints a qr_flutter QrPainter into a PDF page.
-class _QrPdfPainter extends PdfPainter {
-  final QrPainter qr;
-  _QrPdfPainter(this.qr);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    // qr_flutter draws on Flutter's Canvas; for PDF we re-draw via qr's
-    // paint on a picture recorder is not available — simplest correct path:
-    // draw modules manually.
-    final qrcode = qr.qrcode;
-    final moduleCount = qrcode.moduleCount;
-    final moduleSize = size.width / moduleCount;
-    for (var x = 0; x < moduleCount; x++) {
-      for (var y = 0; y < moduleCount; y++) {
-        if (qrcode.isDark(y, x)) {
-          canvas.drawRect(
-            Rect.fromLTWH(x * moduleSize, y * moduleSize, moduleSize, moduleSize),
-            PdfBrush()..color = PdfColors.black,
-          );
-        }
-      }
-    }
   }
 }

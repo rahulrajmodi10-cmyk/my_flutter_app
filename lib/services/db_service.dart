@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/booking.dart';
@@ -255,7 +257,7 @@ class DbService {
 
   // --- storage (private buckets) -------------------------------------------
 
-  Future<String> uploadPrivate(String bucket, String path, List<int> bytes) async {
+  Future<String> uploadPrivate(String bucket, String path, Uint8List bytes) async {
     await _client.storage.from(bucket).uploadBinary(path, bytes);
     return path;
   }

@@ -1,9 +1,10 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../providers/auth_provider.dart';
+import '../providers/rooms_provider.dart';
 import '../services/invoice_service.dart';
 
 /// Folio for one stay: charges (room + extras), payments, GST invoice.
@@ -13,7 +14,6 @@ class FolioScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final db = ref.watch(dbProvider);
     final charges = ref.watch(_chargesProvider(folioId));
     final payments = ref.watch(_paymentsProvider(folioId));
     final inr = NumberFormat.currency(locale: 'en_IN', symbol: '₹');
