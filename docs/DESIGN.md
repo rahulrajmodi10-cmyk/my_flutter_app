@@ -74,6 +74,12 @@ lib/
 4. ID scan + photo
 5. Dashboard, reports, settings, audit
 
+## Setup
+
+Run `supabase/schema.sql`, then `supabase/seed_rooms.sql` (seeds 4 categories,
+32 rooms across floors 1–3, and billable extras). Create private storage
+buckets: `id-docs`, `guest-photos`, `invoices`.
+
 ## Run
 
 ```sh

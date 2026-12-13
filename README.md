@@ -16,7 +16,9 @@ hotel, backed by **Supabase** for realtime multi-device entry.
 ## Setup
 
 1. Create a Supabase project, then run [`supabase/schema.sql`](supabase/schema.sql)
-   in the SQL editor. Create private storage buckets: `id-docs`, `guest-photos`, `invoices`.
+   and [`supabase/seed_rooms.sql`](supabase/seed_rooms.sql) (32 rooms, 3 floors,
+   4 categories, billable extras) in the SQL editor.
+   Create private storage buckets: `id-docs`, `guest-photos`, `invoices`.
 2. Create staff accounts in Supabase Auth (email + PIN as password) and insert
    rows into `staff` with the same `id` and a role.
 3. Run the app:

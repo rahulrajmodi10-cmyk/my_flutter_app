@@ -106,6 +106,40 @@ class DbService {
   Future<void> setRoomStatus(String roomId, String status) =>
       _client.from('room').update({'status': status}).eq('id', roomId);
 
+  // --- admin: rooms & categories -------------------------------------------
+
+  Future<Room> addRoom({
+    required String number,
+    required String categoryId,
+    required int floor,
+  }) async {
+    final row = await _client
+        .from('room')
+        .insert({'number': number, 'category_id': categoryId, 'floor': floor})
+        .select()
+        .single();
+    return Room.fromJson(row);
+  }
+
+  Future<RoomCategory> addCategory({
+    required String name,
+    required double basePrice,
+    String sacCode = '996331',
+    double gstRate = 12,
+  }) async {
+    final row = await _client
+        .from('room_category')
+        .insert({
+          'name': name,
+          'base_price': basePrice,
+          'sac_code': sacCode,
+          'gst_rate': gstRate,
+        })
+        .select()
+        .single();
+    return RoomCategory.fromJson(row);
+  }
+
   Future<void> setBookingStatus(String bookingId, String status) =>
       _client.from('booking').update({'status': status}).eq('id', bookingId);
 

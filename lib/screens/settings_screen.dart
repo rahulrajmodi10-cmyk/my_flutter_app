@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../models/property.dart';
 import '../providers/auth_provider.dart';
@@ -42,7 +43,8 @@ class SettingsScreen extends ConsumerWidget {
                 leading: const Icon(Icons.meeting_room),
                 title: const Text('Rooms & categories'),
                 subtitle: const Text('Manage the 32 rooms'),
-                trailing: isAdmin ? const Icon(Icons.chevron_right) : null,
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => context.push('/rooms-admin'),
               ),
               ListTile(
                 leading: const Icon(Icons.restaurant),

@@ -11,6 +11,7 @@ import 'screens/login_screen.dart';
 import 'screens/payments_screen.dart';
 import 'screens/reports_screen.dart';
 import 'screens/room_board_screen.dart';
+import 'screens/rooms_admin_screen.dart';
 import 'screens/scan_id_screen.dart';
 import 'screens/settings_screen.dart';
 
@@ -48,6 +49,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/login', builder: (c, s) => const LoginScreen()),
       GoRoute(path: '/dashboard', builder: (c, s) => const DashboardScreen()),
       GoRoute(path: '/rooms', builder: (c, s) => const RoomBoardScreen()),
+      GoRoute(path: '/rooms-admin', builder: (c, s) => const RoomsAdminScreen()),
       GoRoute(
         path: '/bookings/new',
         builder: (c, s) {
