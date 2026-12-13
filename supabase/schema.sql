@@ -1,0 +1,284 @@
+-- gphms — Supabase / Postgres schema
+-- Run in the Supabase SQL editor (or via migrations).
+
+create extension if not exists btree_gist;
+
+-- ---------------------------------------------------------------------------
+-- Staff (id matches auth.users.id; created via Supabase Auth, PIN = password)
+-- ---------------------------------------------------------------------------
+create table if not exists staff (
+  id uuid primary key references auth.users (id) on delete cascade,
+  name text not null,
+  email text unique not null,
+  role text not null check (role in ('admin', 'receptionist')),
+  created_at timestamptz not null default now()
+);
+
+-- ---------------------------------------------------------------------------
+-- Property (single row, id = 1)
+-- ---------------------------------------------------------------------------
+create table if not exists property (
+  id int primary key check (id = 1),
+  name text not null,
+  legal_name text not null,
+  address text not null,
+  phone text not null,
+  gstin text not null,               -- 15-char GSTIN
+  state_code text not null,          -- e.g. '27' Maharashtra
+  state_name text not null,
+  invoice_prefix text not null default 'INV',
+  check_in_time time not null default '14:00',
+  check_out_time time not null default '11:00',
+  created_at timestamptz not null default now()
+);
+insert into property (id, name, legal_name, address, phone, gstin, state_code, state_name)
+values (1, 'My Hotel', 'My Hotel Pvt Ltd', 'Address', '0000000000', '27XXXXXXXXX', '27', 'Maharashtra')
+on conflict (id) do nothing;
+
+-- ---------------------------------------------------------------------------
+-- Catalog: room categories and billable extras (SAC + GST rate each)
+-- ---------------------------------------------------------------------------
+create table if not exists room_category (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  base_price numeric(10, 2) not null,
+  sac_code text not null default '996331',   -- hotel accommodation
+  gst_rate numeric(5, 2) not null default 12, -- 12% <= ₹7500/night, else 18%
+  created_at timestamptz not null default now()
+);
+
+create table if not exists extra_item (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  price numeric(10, 2) not null,
+  sac_code text not null default '996331',
+  gst_rate numeric(5, 2) not null default 5,
+  created_at timestamptz not null default now()
+);
+
+-- ---------------------------------------------------------------------------
+-- Rooms
+-- ---------------------------------------------------------------------------
+create table if not exists room (
+  id uuid primary key default gen_random_uuid(),
+  number text not null unique,
+  category_id uuid not null references room_category (id),
+  floor int not null default 1,
+  status text not null default 'available'
+    check (status in ('available', 'occupied', 'cleaning', 'maintenance', 'blocked')),
+  price_override numeric(10, 2),
+  created_at timestamptz not null default now()
+);
+
+-- ---------------------------------------------------------------------------
+-- Guests (ID masked, photos in private storage bucket)
+-- ---------------------------------------------------------------------------
+create table if not exists guest (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  phone text not null,
+  email text,
+  address text,
+  state_code text,                       -- for IGST vs CGST/SGST
+  gstin text,                            -- B2B guests
+  id_type text check (id_type in ('aadhaar', 'pan', 'voter', 'passport', 'dl', 'other')),
+  id_number_masked text,                 -- e.g. 'XXXX XXXX 1234'
+  id_image_url text,                     -- private bucket path
+  photo_url text,                        -- private bucket path
+  consent_at timestamptz,
+  created_at timestamptz not null default now()
+);
+
+-- ---------------------------------------------------------------------------
+-- Bookings + folios + charges + payments
+-- ---------------------------------------------------------------------------
+create table if not exists booking (
+  id uuid primary key default gen_random_uuid(),
+  guest_id uuid not null references guest (id),
+  room_id uuid not null references room (id),
+  check_in date not null,
+  check_out date not null check (check_out > check_in),
+  adults int not null default 1,
+  children int not null default 0,
+  rate numeric(10, 2) not null,          -- per night
+  advance numeric(10, 2) not null default 0,
+  source text not null default 'walk-in'
+    check (source in ('walk-in', 'phone', 'whatsapp', 'ota', 'website')),
+  status text not null default 'booked'
+    check (status in ('booked', 'checked-in', 'checked-out', 'cancelled')),
+  created_by uuid references staff (id),
+  created_at timestamptz not null default now()
+);
+
+-- No overlapping active bookings for the same room
+alter table booking drop constraint if exists no_overlap_per_room;
+alter table booking add constraint no_overlap_per_room
+exclude using gist (
+  room_id with =,
+  daterange(check_in, check_out, '[)') with &&
+) where (status in ('booked', 'checked-in'));
+
+create table if not exists folio (
+  id uuid primary key default gen_random_uuid(),
+  booking_id uuid not null unique references booking (id),
+  opened_at timestamptz not null default now(),
+  closed_at timestamptz,
+  status text not null default 'open' check (status in ('open', 'closed'))
+);
+
+create table if not exists charge (
+  id uuid primary key default gen_random_uuid(),
+  folio_id uuid not null references folio (id),
+  type text not null check (type in ('room', 'food', 'laundry', 'minibar', 'parking', 'other')),
+  description text not null,
+  qty int not null default 1,
+  amount numeric(10, 2) not null,        -- total for the line
+  sac_code text not null default '996331',
+  gst_rate numeric(5, 2) not null default 12,
+  posted_at timestamptz not null default now(),
+  posted_by uuid references staff (id)
+);
+
+create table if not exists payment (
+  id uuid primary key default gen_random_uuid(),
+  folio_id uuid not null references folio (id),
+  amount numeric(10, 2) not null,
+  method text not null check (method in ('cash', 'card', 'upi', 'bank')),
+  receipt_no int not null,
+  paid_at timestamptz not null default now(),
+  received_by uuid references staff (id)
+);
+
+-- ---------------------------------------------------------------------------
+-- Invoices (GST) + atomic numbering
+-- ---------------------------------------------------------------------------
+create table if not exists invoice_series (
+  fy text primary key,                   -- e.g. '2026-27'
+  last_no int not null default 0
+);
+
+create table if not exists invoice (
+  id uuid primary key default gen_random_uuid(),
+  folio_id uuid not null references folio (id),
+  number text not null unique,           -- INV-2026-27-0001
+  fy text not null,
+  issued_at timestamptz not null default now(),
+  taxable numeric(12, 2) not null,
+  cgst numeric(12, 2) not null default 0,
+  sgst numeric(12, 2) not null default 0,
+  igst numeric(12, 2) not null default 0,
+  total numeric(12, 2) not null,
+  pdf_url text,
+  irn text                               -- e-invoice IRN, only if turnover > ₹5 Cr
+);
+
+create or replace function next_invoice_number(p_fy text, p_prefix text)
+returns text language plpgsql as $$
+declare
+  n int;
+begin
+  insert into invoice_series (fy, last_no) values (p_fy, 1)
+  on conflict (fy) do update set last_no = invoice_series.last_no + 1
+  returning last_no into n;
+  return p_prefix || '-' || p_fy || '-' || lpad(n::text, 4, '0');
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- Audit log
+-- ---------------------------------------------------------------------------
+create table if not exists audit_log (
+  id bigint generated always as identity primary key,
+  staff_id uuid references staff (id),
+  action text not null,
+  entity text not null,
+  entity_id text,
+  details jsonb,
+  at timestamptz not null default now()
+);
+
+create or replace function log_audit() returns trigger language plpgsql as $$
+begin
+  insert into audit_log (staff_id, action, entity, entity_id, details)
+  values (auth.uid(), tg_op, tg_table_name, coalesce(new.id::text, old.id::text), to_jsonb(coalesce(new, old)));
+  return coalesce(new, old);
+end;
+$$;
+
+drop trigger if exists audit_booking on booking;
+create trigger audit_booking after insert or update or delete on booking
+for each row execute function log_audit();
+drop trigger if exists audit_payment on payment;
+create trigger audit_payment after insert or update or delete on payment
+for each row execute function log_audit();
+drop trigger if exists audit_guest on guest;
+create trigger audit_guest after insert or update on guest
+for each row execute function log_audit();
+
+-- ---------------------------------------------------------------------------
+-- Realtime publication (live room board on all devices)
+-- ---------------------------------------------------------------------------
+alter publication supabase_realtime add table room, booking, folio, charge, payment;
+
+-- ---------------------------------------------------------------------------
+-- Row Level Security
+-- ---------------------------------------------------------------------------
+alter table staff enable row level security;
+alter table property enable row level security;
+alter table room_category enable row level security;
+alter table extra_item enable row level security;
+alter table room enable row level security;
+alter table guest enable row level security;
+alter table booking enable row level security;
+alter table folio enable row level security;
+alter table charge enable row level security;
+alter table payment enable row level security;
+alter table invoice enable row level security;
+alter table audit_log enable row level security;
+
+create or replace function is_staff() returns boolean language sql stable as $$
+  select exists (select 1 from staff where id = auth.uid());
+$$;
+
+create or replace function is_admin() returns boolean language sql stable as $$
+  select exists (select 1 from staff where id = auth.uid() and role = 'admin');
+$$;
+
+-- Any authenticated staff member can read; writes restricted per table below.
+drop policy if exists p on staff;
+create policy p on staff for all using (is_staff()) with check (is_staff());
+drop policy if exists p on property;
+create policy p on property for select using (is_staff());
+create policy p_admin on property for update using (is_admin()) with check (is_admin());
+drop policy if exists p on room_category;
+create policy p on room_category for select using (is_staff());
+create policy p_admin on room_category for all using (is_admin()) with check (is_admin());
+drop policy if exists p on extra_item;
+create policy p on extra_item for select using (is_staff());
+create policy p_admin on extra_item for all using (is_admin()) with check (is_admin());
+drop policy if exists p on room;
+create policy p on room for select using (is_staff());
+create policy p_admin on room for insert using (is_admin()) with check (is_admin());
+create policy p_staff on room for update using (is_staff()) with check (is_staff());
+drop policy if exists p on guest;
+create policy p on guest for all using (is_staff()) with check (is_staff());
+drop policy if exists p on booking;
+create policy p on booking for all using (is_staff()) with check (is_staff());
+drop policy if exists p on folio;
+create policy p on folio for all using (is_staff()) with check (is_staff());
+drop policy if exists p on charge;
+create policy p on charge for all using (is_staff()) with check (is_staff());
+drop policy if exists p on payment;
+create policy p on payment for all using (is_staff()) with check (is_staff());
+drop policy if exists p on invoice;
+create policy p on invoice for all using (is_staff()) with check (is_staff());
+drop policy if exists p on audit_log;
+create policy p on audit_log for select using (is_staff());
+create policy p_admin_del on audit_log for delete using (is_admin());
+
+-- Storage: private buckets for ID scans, photos, invoice PDFs
+-- create them in the Dashboard (Storage) or:
+--   insert into storage.buckets (id, name, public) values ('id-docs', 'id-docs', false);
+--   insert into storage.buckets (id, name, public) values ('guest-photos', 'guest-photos', false);
+--   insert into storage.buckets (id, name, public) values ('invoices', 'invoices', false);
+-- Policies: staff can upload/read their own files; admin can delete.

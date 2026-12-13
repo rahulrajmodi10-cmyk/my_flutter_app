@@ -1,17 +1,45 @@
-# my_flutter_app
+# gphms — Hotel Management System
 
-A new Flutter project.
+Flutter app (Android / iOS / Web / Windows / macOS / Linux) for a ~32-room
+hotel, backed by **Supabase** for realtime multi-device entry.
 
-## Getting Started
+## Features
 
-This project is a starting point for a Flutter application.
+- Live room board (32 rooms), synced in realtime across devices
+- Bookings, check-in / check-out, room status (available / occupied / cleaning / maintenance / blocked)
+- Folios with extras (food, laundry, minibar, parking…), payments & receipts
+- **GST-compliant invoices**: GSTIN, SAC codes, CGST+SGST (intra-state) or IGST (inter-state), QR, PDF
+- **ID scan** (Aadhaar / PAN / Voter / Passport / DL) with on-device OCR; Aadhaar stored masked (last 4 digits)
+- Customer photo capture at check-in
+- Staff roles (admin / receptionist) with PIN login, audit log, RLS
 
-A few resources to get you started if this is your first Flutter project:
+## Setup
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+1. Create a Supabase project, then run [`supabase/schema.sql`](supabase/schema.sql)
+   in the SQL editor. Create private storage buckets: `id-docs`, `guest-photos`, `invoices`.
+2. Create staff accounts in Supabase Auth (email + PIN as password) and insert
+   rows into `staff` with the same `id` and a role.
+3. Run the app:
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+```sh
+flutter pub get
+flutter run --dart-define=SUPABASE_URL=https://xxx.supabase.co \
+            --dart-define=SUPABASE_ANON_KEY=eyJ...
+```
+
+Web/desktop:
+
+```sh
+flutter run -d chrome --dart-define=... 
+flutter run -d windows --dart-define=...   # or macos / linux
+```
+
+## Docs
+
+- [docs/DESIGN.md](docs/DESIGN.md) — data model, screens, GST rules, security
+- [supabase/schema.sql](supabase/schema.sql) — tables, RLS, realtime, invoice numbering
+
+## Build order
+
+1. Room board → 2. Bookings/check-in/out → 3. Folio + GST invoice →
+   4. ID scan + photo → 5. Dashboard/reports/settings

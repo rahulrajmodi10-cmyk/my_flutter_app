@@ -1,0 +1,40 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../providers/auth_provider.dart';
+
+class GuestsScreen extends ConsumerWidget {
+  const GuestsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final db = ref.watch(dbProvider);
+    return Scaffold(
+      appBar: AppBar(title: const Text('Guests')),
+      body: FutureBuilder(
+        future: db.client.from('guest').select().order('created_at', ascending: false).limit(100),
+        builder: (context, snap) {
+          if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+          final rows = (snap.data as List).cast<Map<String, dynamic>>();
+          return ListView.builder(
+            itemCount: rows.length,
+            itemBuilder: (c, i) {
+              final g = rows[i];
+              return ListTile(
+                leading: const CircleAvatar(child: Icon(Icons.person)),
+                title: Text(g['name'] as String),
+                subtitle: Text(
+                    '${g['phone']}${g['id_type'] != null ? '  |  ${g['id_type']} ${g['id_number_masked'] ?? ''}' : ''}'),
+              );
+            },
+          );
+        },
+      ),
+      floatingActionButton: FloatingActionButton(
+        onPressed: () => context.push('/scan-id'),
+        child: const Icon(Icons.document_scanner),
+      ),
+    );
+  }
+}
