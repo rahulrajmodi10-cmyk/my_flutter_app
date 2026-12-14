@@ -31,6 +31,11 @@ flutter run --dart-define=SUPABASE_URL=https://xxx.supabase.co \
             --dart-define=SUPABASE_ANON_KEY=eyJ...
 ```
 
+Prebuilt APK (no dart-defines): open the app → **Connection settings** on the
+login screen → paste the Supabase **Project URL** and **anon public key**
+(Project Settings → API) → **Save connection** → then sign in with staff
+email + PIN. Saved locally on the device.
+
 Web/desktop:
 
 ```sh
