@@ -35,6 +35,7 @@ class DashboardScreen extends ConsumerWidget {
               0;
           return GridView.count(
             crossAxisCount: 4,
+            childAspectRatio: 0.78,
             padding: const EdgeInsets.all(16),
             children: [
               _StatCard('Rooms', '${rooms.length}', Icons.hotel, onTap: () => context.go('/rooms')),
@@ -73,11 +74,16 @@ class _StatCard extends StatelessWidget {
   Widget build(BuildContext context) => Card(
         child: InkWell(
           onTap: onTap,
-          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-            Icon(icon, size: 32),
-            Text(value, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
-            Text(label),
-          ]),
+          child: Center(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Icon(icon, size: 32),
+                Text(value, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+                Text(label),
+              ]),
+            ),
+          ),
         ),
       );
 }
