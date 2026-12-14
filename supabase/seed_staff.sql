@@ -48,7 +48,7 @@ values
     now(),
     now()
   )
-on conflict (email) do nothing
+on conflict do nothing
 returning id, email;
 
 -- Attach the staff profile rows (role controls what they can do — see RLS).
