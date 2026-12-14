@@ -244,12 +244,14 @@ alter table payment enable row level security;
 alter table invoice enable row level security;
 alter table audit_log enable row level security;
 
-create or replace function is_staff() returns boolean language sql stable as $$
-  select exists (select 1 from staff where id = auth.uid());
+-- security definer so these bypass RLS on staff (avoids infinite recursion:
+-- the staff policy itself calls is_staff())
+create or replace function is_staff() returns boolean language sql stable security definer as $$
+  select exists (select 1 from public.staff where id = auth.uid());
 $$;
 
-create or replace function is_admin() returns boolean language sql stable as $$
-  select exists (select 1 from staff where id = auth.uid() and role = 'admin');
+create or replace function is_admin() returns boolean language sql stable security definer as $$
+  select exists (select 1 from public.staff where id = auth.uid() and role = 'admin');
 $$;
 
 -- Any authenticated staff member can read; writes restricted per table below.
