@@ -38,6 +38,15 @@ flutter run -d chrome --dart-define=...
 flutter run -d windows --dart-define=...   # or macos / linux
 ```
 
+## Building an APK
+
+- On a normal x86_64 machine: `flutter build apk --debug` (or `--release` with a
+  keystore). CI does this automatically — see `.github/workflows/build.yml`
+  (artifacts: `gphms-apk-debug`, `gphms-web`).
+- On arm64-only devices (e.g. Android/Termux), the x86_64 NDK binaries need qemu
+  with AVX emulation (`qemu-x86_64 -cpu max`); see `docs/LOCAL_BUILD_NOTES.md`.
+  CI is the easier path there.
+
 ## Docs
 
 - [docs/DESIGN.md](docs/DESIGN.md) — data model, screens, GST rules, security
