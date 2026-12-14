@@ -32,7 +32,7 @@ create table if not exists property (
   created_at timestamptz not null default now()
 );
 insert into property (id, name, legal_name, address, phone, gstin, state_code, state_name)
-values (1, 'Golden Palace', 'Golden Palace Hotel, Jodhpur', 'Jodhpur, Rajasthan, India', '0000000000', '08XXXXXXXXXXXXX', '08', 'Rajasthan')
+values (1, 'Golden Palace', 'Golden Palace Hotel, Jagdalpur', 'Jagdalpur, Chhattisgarh 494001, India', '0000000000', '22XXXXXXXXXXXXX', '22', 'Chhattisgarh')
 on conflict (id) do nothing;
 
 -- ---------------------------------------------------------------------------
