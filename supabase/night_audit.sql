@@ -1,7 +1,12 @@
 -- gphms — nightly room-charge audit
 -- Run AFTER schema.sql. Requires pg_cron (Supabase: Database → Extensions → pg_cron).
 
-create extension if not exists pg_cron;
+do $$
+begin
+  execute 'create extension if not exists pg_cron';
+exception when others then
+  raise notice 'pg_cron unavailable (%). Enable via Database -> Extensions. Function below still created.', sqlerrm;
+end $$;
 
 -- ---------------------------------------------------------------------------
 -- post_nightly_room_charges(p_date)
