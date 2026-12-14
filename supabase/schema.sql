@@ -308,3 +308,11 @@ create policy p_admin_del on audit_log for delete using (is_admin());
 --   insert into storage.buckets (id, name, public) values ('guest-photos', 'guest-photos', false);
 --   insert into storage.buckets (id, name, public) values ('invoices', 'invoices', false);
 -- Policies: staff can upload/read their own files; admin can delete.
+
+-- ---------------------------------------------------------------------------
+-- Grants: the authenticated role needs table privileges; the RLS policies
+-- above then decide what each row operation may do.
+-- ---------------------------------------------------------------------------
+grant usage on schema public to authenticated;
+grant all on all tables in schema public to authenticated;
+grant all on all sequences in schema public to authenticated;
