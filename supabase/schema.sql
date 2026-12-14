@@ -258,7 +258,7 @@ create policy p on extra_item for select using (is_staff());
 create policy p_admin on extra_item for all using (is_admin()) with check (is_admin());
 drop policy if exists p on room;
 create policy p on room for select using (is_staff());
-create policy p_admin on room for insert using (is_admin()) with check (is_admin());
+create policy p_admin on room for insert with check (is_admin());
 create policy p_staff on room for update using (is_staff()) with check (is_staff());
 drop policy if exists p on guest;
 create policy p on guest for all using (is_staff()) with check (is_staff());
