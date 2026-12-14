@@ -63,30 +63,8 @@ select u.id, 'Front Desk', 'goldenpalacejdp+desk@gmail.com', 'receptionist'
 from auth.users u where u.email = 'goldenpalacejdp+desk@gmail.com'
 on conflict (email) do nothing;
 
--- Convenience: add more staff later with one call, e.g.
---   select create_staff('name', 'email@yourhotel.in', '9999', 'receptionist');
-create or replace function create_staff(
-  p_name text, p_email text, p_pin text, p_role text default 'receptionist'
-) returns uuid
-language plpgsql
-security definer
-as $$
-declare
-  v_id uuid;
-begin
-  if p_role not in ('admin', 'receptionist') then
-    raise exception 'role must be admin or receptionist';
-  end if;
-  insert into auth.users (
-    instance_id, id, aud, role, email, encrypted_password,
-    email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at
-  ) values (
-    '00000000-0000-0000-0000-000000000000', gen_random_uuid(), 'authenticated',
-    'authenticated', p_email, crypt(p_pin, gen_salt('bf')), now(),
-    '{"provider":"email","providers":["email"]}', '{}', now(), now()
-  ) returning id into v_id;
-
-  insert into staff (id, name, email, role) values (v_id, p_name, p_email, p_role);
-  return v_id;
-end;
-$$;
+-- To add more staff later: Supabase dashboard -> Authentication -> Add user
+-- (email + password = their PIN), then run:
+--   insert into staff (id, name, email, role)
+--   select id, 'Name', 'email@gmail.com', 'receptionist' from auth.users
+--   where email = 'email@gmail.com';
