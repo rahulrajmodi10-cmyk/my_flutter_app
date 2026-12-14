@@ -27,7 +27,7 @@ values
     gen_random_uuid(),
     'authenticated',
     'authenticated',
-    'admin@yourhotel.in',                      -- ← change
+    'goldenpalacejdp@gmail.com',                      -- ← change
     crypt('1234', gen_salt('bf')),             -- ← change PIN
     now(),
     '{"provider":"email","providers":["email"]}',
@@ -40,7 +40,7 @@ values
     gen_random_uuid(),
     'authenticated',
     'authenticated',
-    'reception@yourhotel.in',                  -- ← change
+    'goldenpalacejdp+desk@gmail.com',                  -- ← change
     crypt('5678', gen_salt('bf')),             -- ← change PIN
     now(),
     '{"provider":"email","providers":["email"]}',
@@ -54,13 +54,13 @@ returning id, email;
 -- Attach the staff profile rows (role controls what they can do — see RLS).
 -- If you re-run, look up the ids from auth.users / staff first.
 insert into staff (id, name, email, role)
-select u.id, 'Owner / Admin', 'admin@yourhotel.in', 'admin'
-from auth.users u where u.email = 'admin@yourhotel.in'
+select u.id, 'Owner / Admin', 'goldenpalacejdp@gmail.com', 'admin'
+from auth.users u where u.email = 'goldenpalacejdp@gmail.com'
 on conflict (email) do nothing;
 
 insert into staff (id, name, email, role)
-select u.id, 'Front Desk', 'reception@yourhotel.in', 'receptionist'
-from auth.users u where u.email = 'reception@yourhotel.in'
+select u.id, 'Front Desk', 'goldenpalacejdp+desk@gmail.com', 'receptionist'
+from auth.users u where u.email = 'goldenpalacejdp+desk@gmail.com'
 on conflict (email) do nothing;
 
 -- Convenience: add more staff later with one call, e.g.
