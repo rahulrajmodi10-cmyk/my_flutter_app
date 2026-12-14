@@ -218,7 +218,15 @@ for each row execute function log_audit();
 -- ---------------------------------------------------------------------------
 -- Realtime publication (live room board on all devices)
 -- ---------------------------------------------------------------------------
-alter publication supabase_realtime add table room, booking, folio, charge, payment;
+do $$
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'room'
+  ) then
+    alter publication supabase_realtime add table room, booking, folio, charge, payment;
+  end if;
+end $$;
 
 -- ---------------------------------------------------------------------------
 -- Row Level Security
