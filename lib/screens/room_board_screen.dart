@@ -14,7 +14,7 @@ class RoomBoardScreen extends ConsumerWidget {
     final action = await showDialog<String>(
       context: context,
       builder: (c) => SimpleDialog(
-        title: Text('Room ${item.room.number} (${item.room.status})'),
+        title: Text('Room ${item.room.number} (${statusLabel(item.room.status)})'),
         children: [
           if (item.room.isAvailable)
             SimpleDialogOption(
@@ -79,23 +79,95 @@ class RoomBoardScreen extends ConsumerWidget {
         ],
       ),
       body: board.when(
-        data: (rooms) => GridView.builder(
-          padding: const EdgeInsets.all(8),
-          gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-            maxCrossAxisExtent: 140,
-            childAspectRatio: 0.9,
-            crossAxisSpacing: 8,
-            mainAxisSpacing: 8,
-          ),
-          itemCount: rooms.length,
-          itemBuilder: (c, i) => RoomCard(
-            item: rooms[i],
-            onTap: () => _onRoomTap(context, ref, rooms[i]),
-          ),
-        ),
+        data: (rooms) {
+          final byFloor = <int, List<RoomWithCategory>>{};
+          for (final r in rooms) {
+            (byFloor[r.room.floor] ??= []).add(r);
+          }
+          final floors = byFloor.keys.toList()..sort();
+          final occupied = rooms.where((r) => r.room.status == 'occupied').length;
+          return RefreshIndicator(
+            onRefresh: () async => ref.invalidate(roomBoardProvider),
+            child: CustomScrollView(
+              slivers: [
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('${rooms.length} rooms · $occupied occupied',
+                            style: const TextStyle(fontWeight: FontWeight.w600)),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 4,
+                          children: [
+                            for (final s in const ['available', 'occupied', 'cleaning', 'maintenance'])
+                              _LegendChip(s),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                for (final f in floors) ...[
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+                      child: Text('Floor $f',
+                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                    ),
+                  ),
+                  SliverPadding(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    sliver: SliverGrid(
+                      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                        maxCrossAxisExtent: 130,
+                        childAspectRatio: 0.85,
+                        crossAxisSpacing: 8,
+                        mainAxisSpacing: 8,
+                      ),
+                      delegate: SliverChildBuilderDelegate(
+                        (c, i) => RoomCard(
+                          item: byFloor[f]![i],
+                          onTap: () => _onRoomTap(context, ref, byFloor[f]![i]),
+                        ),
+                        childCount: byFloor[f]!.length,
+                      ),
+                    ),
+                  ),
+                ],
+                const SliverToBoxAdapter(child: SizedBox(height: 24)),
+              ],
+            ),
+          );
+        },
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text('Error: $e')),
       ),
+    );
+  }
+}
+
+class _LegendChip extends StatelessWidget {
+  final String status;
+  const _LegendChip(this.status);
+
+  @override
+  Widget build(BuildContext context) {
+    final color = statusColor(status);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 10,
+          height: 10,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        ),
+        const SizedBox(width: 4),
+        Text(statusLabel(status), style: const TextStyle(fontSize: 12)),
+      ],
     );
   }
 }

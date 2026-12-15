@@ -68,7 +68,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
+                  Icon(Icons.hotel, size: 64, color: Theme.of(context).colorScheme.primary),
+                  const SizedBox(height: 8),
                   const Text('gphms', style: TextStyle(fontSize: 36, fontWeight: FontWeight.bold)),
+                  const Text('Hotel management', style: TextStyle(color: Colors.black54)),
                   const SizedBox(height: 24),
                   if (_showConfig) ...[
                     TextField(
