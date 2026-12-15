@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 
 /// Result of parsing a scanned ID card.
@@ -19,16 +20,28 @@ class ParsedId {
 
 /// On-device OCR + regex parsing of Indian ID cards.
 /// Aadhaar numbers are masked (last 4 digits only) before storage.
+///
+/// ML Kit runs on Android/iOS only — on web the recognizer is never created
+/// and [ocrImage] throws a clear error instead of a MissingPluginException.
 class IdScanService {
-  final TextRecognizer _recognizer = TextRecognizer();
+  TextRecognizer? _recognizer;
+
+  bool get isSupported => !kIsWeb;
 
   Future<String> ocrImage(String imagePath) async {
+    if (kIsWeb) {
+      throw UnsupportedError('On-device OCR is not available on web — enter the ID manually.');
+    }
+    final recognizer = _recognizer ??= TextRecognizer();
     final input = InputImage.fromFilePath(imagePath);
-    final result = await _recognizer.processImage(input);
+    final result = await recognizer.processImage(input);
     return result.text;
   }
 
-  void dispose() => _recognizer.close();
+  void dispose() {
+    _recognizer?.close();
+    _recognizer = null;
+  }
 
   /// Parse raw OCR text into a [ParsedId]. Returns null if no known ID found.
   ParsedId? parse(String text) {

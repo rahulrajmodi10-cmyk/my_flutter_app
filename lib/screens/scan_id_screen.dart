@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -49,34 +50,54 @@ class _ScanIdScreenState extends ConsumerState<ScanIdScreen> {
     }
   }
 
+  Future<void> _pickFromGallery() async {
+    final picker = ImagePicker();
+    final img = await picker.pickImage(source: ImageSource.gallery);
+    if (img == null) return;
+    setState(() => _busy = true);
+    try {
+      final text = await _service.ocrImage(img.path);
+      setState(() {
+        _rawText = text;
+        _parsed = _service.parse(text);
+      });
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('OCR failed: $e')));
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('Scan ID')),
         body: Padding(
           padding: const EdgeInsets.all(16),
           child: Column(children: [
-            ElevatedButton.icon(
-              onPressed: _busy ? null : _scan,
-              icon: const Icon(Icons.document_scanner),
-              label: const Text('Scan ID card (camera)'),
-            ),
-            const SizedBox(height: 8),
-            OutlinedButton.icon(
-              onPressed: () async {
-                final picker = ImagePicker();
-                final img = await picker.pickImage(source: ImageSource.gallery);
-                if (img == null) return;
-                setState(() => _busy = true);
-                final text = await _service.ocrImage(img.path);
-                setState(() {
-                  _rawText = text;
-                  _parsed = _service.parse(text);
-                  _busy = false;
-                });
-              },
-              icon: const Icon(Icons.photo_library),
-              label: const Text('Pick from gallery'),
-            ),
+            if (kIsWeb)
+              const Card(
+                child: ListTile(
+                  leading: Icon(Icons.info_outline),
+                  title: Text('OCR is Android-only'),
+                  subtitle: Text(
+                      'Use the Android app for on-device ID scanning. Here, enter the ID details manually on the booking form.'),
+                ),
+              )
+            else ...[
+              ElevatedButton.icon(
+                onPressed: _busy ? null : _scan,
+                icon: const Icon(Icons.document_scanner),
+                label: const Text('Scan ID card (camera)'),
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: _busy ? null : _pickFromGallery,
+                icon: const Icon(Icons.photo_library),
+                label: const Text('Pick from gallery'),
+              ),
+            ],
             const SizedBox(height: 16),
             if (_busy) const CircularProgressIndicator(),
             if (_parsed != null) ...[

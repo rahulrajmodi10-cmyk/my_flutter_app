@@ -52,6 +52,24 @@ flutter run -d windows --dart-define=...   # or macos / linux
   shims around the x86_64 SDK/NDK binaries — `flutter build apk --debug` produced
   `app-debug.apk` on-device. See `docs/LOCAL_BUILD_NOTES.md` for the recipe.
 
+## Web app (GitHub Pages)
+
+The web build is published at:
+
+**https://rahulrajmodi10-cmyk.github.io/my_flutter_app/**
+
+Sign in with your staff email + PIN — the same Supabase project as the app.
+
+To publish a new version:
+
+```sh
+bash docs/deploy_pages.sh   # needs SUPABASE_URL + SUPABASE_ANON_KEY exported
+```
+
+The script builds the web release (with `--base-href=/my_flutter_app/`), pushes it
+to the `gh-pages` branch and enables Pages for the repo. CI can do the same
+automatically — see the `pages` job in `docs/ci-workflow.yml`.
+
 ## Windows desktop app
 
 `flutter build windows` must run on Windows, so use CI:

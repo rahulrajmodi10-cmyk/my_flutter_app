@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -30,7 +31,17 @@ class DashboardScreen extends ConsumerWidget {
             ],
           ),
         );
-        if (exit == true) SystemNavigator.pop();
+        if (exit == true) {
+          if (kIsWeb) {
+            if (context.mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Close the browser tab to exit gphms.')),
+              );
+            }
+          } else {
+            SystemNavigator.pop();
+          }
+        }
       },
       child: Scaffold(
       appBar: AppBar(
