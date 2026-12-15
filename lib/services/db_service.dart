@@ -123,6 +123,11 @@ class DbService {
     return Room.fromJson(row);
   }
 
+  /// Delete a room (admin). Bookings reference rooms, so only delete rooms
+  /// with no booking history; the UI blocks deleting occupied rooms.
+  Future<void> deleteRoom(String roomId) =>
+      _client.from('room').delete().eq('id', roomId);
+
   Future<RoomCategory> addCategory({
     required String name,
     required double basePrice,

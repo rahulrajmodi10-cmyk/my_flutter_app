@@ -6,6 +6,8 @@ import '../providers/rooms_provider.dart';
 import '../widgets/room_card.dart';
 
 /// Admin: manage rooms and categories (admin role enforced by RLS too).
+/// Rooms are grouped by floor; each floor header has an add button, and a
+/// room's menu lets the admin change its status or delete it.
 class RoomsAdminScreen extends ConsumerWidget {
   const RoomsAdminScreen({super.key});
 
@@ -52,20 +54,44 @@ class RoomsAdminScreen extends ConsumerWidget {
           const Divider(height: 1),
           Expanded(
             child: board.when(
-              data: (rooms) => GridView.builder(
-                padding: const EdgeInsets.all(8),
-                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                  maxCrossAxisExtent: 140,
-                  childAspectRatio: 0.9,
-                  crossAxisSpacing: 8,
-                  mainAxisSpacing: 8,
-                ),
-                itemCount: rooms.length,
-                itemBuilder: (c, i) => RoomCard(
-                  item: rooms[i],
-                  onTap: () => _roomMenu(context, ref, rooms[i]),
-                ),
-              ),
+              data: (rooms) {
+                final byFloor = <int, List<RoomWithCategory>>{};
+                for (final r in rooms) {
+                  (byFloor[r.room.floor] ??= []).add(r);
+                }
+                final floors = byFloor.keys.toList()..sort();
+                return RefreshIndicator(
+                  onRefresh: () async => ref.invalidate(roomBoardProvider),
+                  child: ListView(
+                    padding: const EdgeInsets.only(bottom: 24),
+                    children: [
+                      for (final f in floors) ...[
+                        _FloorHeader(
+                          floor: f,
+                          count: byFloor[f]!.length,
+                          onAdd: isAdmin ? () => _addRoom(context, ref, floor: f) : null,
+                        ),
+                        GridView.builder(
+                          shrinkWrap: true,
+                          physics: const NeverScrollableScrollPhysics(),
+                          padding: const EdgeInsets.all(8),
+                          gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                            maxCrossAxisExtent: 130,
+                            childAspectRatio: 0.85,
+                            crossAxisSpacing: 8,
+                            mainAxisSpacing: 8,
+                          ),
+                          itemCount: byFloor[f]!.length,
+                          itemBuilder: (c, i) => RoomCard(
+                            item: byFloor[f]![i],
+                            onTap: () => _roomMenu(context, ref, byFloor[f]![i]),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                );
+              },
               loading: () => const Center(child: CircularProgressIndicator()),
               error: (e, _) => Center(child: Text('Error: $e')),
             ),
@@ -89,19 +115,60 @@ class RoomsAdminScreen extends ConsumerWidget {
               onPressed: () => Navigator.pop(c, s),
               child: Text('Set $s${item.room.status == s ? ' (current)' : ''}'),
             ),
+          if (isAdmin)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(c, 'delete'),
+              child: const Text('Delete room', style: TextStyle(color: Colors.red)),
+            ),
         ],
       ),
     );
     if (action == null || !isAdmin) return;
+    if (action == 'delete') {
+      if (item.room.status == 'occupied') {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Check out the guest before deleting this room.')),
+          );
+        }
+        return;
+      }
+      if (!context.mounted) return;
+      final confirm = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: Text('Delete room ${item.room.number}?'),
+          content: const Text('This cannot be undone. Rooms with booking history cannot be deleted.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(c, true),
+              child: const Text('Delete'),
+            ),
+          ],
+        ),
+      );
+      if (confirm != true) return;
+      try {
+        await db.deleteRoom(item.room.id);
+      } catch (e) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Cannot delete: $e')),
+          );
+        }
+      }
+      return;
+    }
     await db.setRoomStatus(item.room.id, action);
   }
 
-  Future<void> _addRoom(BuildContext context, WidgetRef ref) async {
+  Future<void> _addRoom(BuildContext context, WidgetRef ref, {int? floor}) async {
     final db = ref.read(dbProvider);
     final cats = await ref.read(categoriesProvider.future);
     if (!context.mounted || cats.isEmpty) return;
     final number = TextEditingController();
-    final floor = TextEditingController(text: '1');
+    final floorCtl = TextEditingController(text: '${floor ?? 1}');
     String? catId = cats.isNotEmpty ? cats.first.id : null;
     final ok = await showDialog<bool>(
       context: context,
@@ -112,9 +179,10 @@ class RoomsAdminScreen extends ConsumerWidget {
             TextField(
               controller: number,
               decoration: const InputDecoration(labelText: 'Room number (e.g. 401)'),
+              keyboardType: TextInputType.number,
             ),
             TextField(
-              controller: floor,
+              controller: floorCtl,
               decoration: const InputDecoration(labelText: 'Floor'),
               keyboardType: TextInputType.number,
             ),
@@ -138,11 +206,19 @@ class RoomsAdminScreen extends ConsumerWidget {
       ),
     );
     if (ok != true) return;
-    await db.addRoom(
-      number: number.text.trim(),
-      categoryId: catId!,
-      floor: int.tryParse(floor.text) ?? 1,
-    );
+    try {
+      await db.addRoom(
+        number: number.text.trim(),
+        categoryId: catId!,
+        floor: int.tryParse(floorCtl.text) ?? (floor ?? 1),
+      );
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not add room: $e')),
+        );
+      }
+    }
   }
 
   Future<void> _addCategory(BuildContext context, WidgetRef ref) async {
@@ -181,6 +257,34 @@ class RoomsAdminScreen extends ConsumerWidget {
       name: name.text.trim(),
       basePrice: double.tryParse(price.text) ?? 0,
       gstRate: double.tryParse(gst.text) ?? 12,
+    );
+  }
+}
+
+class _FloorHeader extends StatelessWidget {
+  final int floor;
+  final int count;
+  final VoidCallback? onAdd;
+  const _FloorHeader({required this.floor, required this.count, this.onAdd});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 8, 0),
+      child: Row(
+        children: [
+          Text('Floor $floor', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+          const SizedBox(width: 8),
+          Text('$count rooms', style: const TextStyle(color: Colors.black54)),
+          const Spacer(),
+          if (onAdd != null)
+            TextButton.icon(
+              onPressed: onAdd,
+              icon: const Icon(Icons.add),
+              label: const Text('Add room'),
+            ),
+        ],
+      ),
     );
   }
 }

@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -14,7 +15,24 @@ class DashboardScreen extends ConsumerWidget {
     final bookings = ref.watch(activeBookingsProvider);
     final staff = ref.watch(staffProvider);
 
-    return Scaffold(
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) async {
+        if (didPop) return;
+        final exit = await showDialog<bool>(
+          context: context,
+          builder: (c) => AlertDialog(
+            title: const Text('Exit gphms?'),
+            content: const Text('Do you want to quit the app?'),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('No, stay')),
+              ElevatedButton(onPressed: () => Navigator.pop(c, true), child: const Text('Yes, quit')),
+            ],
+          ),
+        );
+        if (exit == true) SystemNavigator.pop();
+      },
+      child: Scaffold(
       appBar: AppBar(
         title: const Text('gphms — Dashboard'),
         actions: [
@@ -59,6 +77,7 @@ class DashboardScreen extends ConsumerWidget {
         ),
         loading: () => null,
         error: (_, _) => null,
+      ),
       ),
     );
   }

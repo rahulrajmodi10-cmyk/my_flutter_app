@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config/supabase_config.dart';
 import '../providers/auth_provider.dart';
@@ -19,6 +20,18 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   bool _busy = false;
   bool _showConfig = !SupabaseConfig.isConfigured;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    // Easy login: prefill the last used staff email, so only the PIN is needed.
+    SharedPreferences.getInstance().then((p) {
+      final e = p.getString('last_email');
+      if (e != null && e.isNotEmpty && mounted) {
+        setState(() => _email.text = e);
+      }
+    });
+  }
 
   Future<void> _saveConfig() async {
     setState(() { _busy = true; _error = null; });
@@ -50,6 +63,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     try {
       await SupabaseConfig.ensureInitialized();
       await ref.read(authControllerProvider).signIn(_email.text, _pin.text);
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('last_email', _email.text.trim());
       if (mounted) context.go('/dashboard');
     } catch (e) {
       setState(() => _error = 'Login failed: $e');
