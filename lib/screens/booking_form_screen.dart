@@ -28,8 +28,23 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
   DateTime _checkIn = DateTime.now();
   DateTime _checkOut = DateTime.now().add(const Duration(days: 1));
   String _source = 'walk-in';
+  String? _guestState;
   bool _busy = false;
   Guest? _foundGuest;
+
+  // Indian state codes (GST) for the guest-state dropdown.
+  static const _states = {
+    '01': 'Jammu & Kashmir', '02': 'Himachal Pradesh', '03': 'Punjab',
+    '04': 'Chandigarh', '05': 'Uttarakhand', '06': 'Haryana', '07': 'Delhi',
+    '08': 'Rajasthan', '09': 'Uttar Pradesh', '10': 'Bihar', '11': 'Sikkim',
+    '12': 'Arunachal Pradesh', '13': 'Nagaland', '14': 'Manipur', '15': 'Mizoram',
+    '16': 'Tripura', '17': 'Meghalaya', '18': 'Assam', '19': 'West Bengal',
+    '20': 'Jharkhand', '21': 'Odisha', '22': 'Chhattisgarh', '23': 'Madhya Pradesh',
+    '24': 'Gujarat', '26': 'Dadra & Nagar Haveli', '27': 'Maharashtra',
+    '28': 'Andhra Pradesh (old)', '29': 'Karnataka', '30': 'Goa',
+    '31': 'Lakshadweep', '32': 'Kerala', '33': 'Tamil Nadu', '34': 'Puducherry',
+    '35': 'Andaman & Nicobar', '36': 'Telangana', '37': 'Andhra Pradesh',
+  };
 
   @override
   void initState() {
@@ -88,6 +103,7 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
         name: _name.text.trim(),
         phone: _phone.text.trim(),
         email: _email.text.trim().isEmpty ? null : _email.text.trim(),
+        stateCode: _guestState,
         gstin: _gstin.text.trim().isEmpty ? null : _gstin.text.trim(),
         consentAt: DateTime.now(),
       ));
@@ -200,6 +216,15 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
             TextFormField(
               controller: _email,
               decoration: const InputDecoration(labelText: 'Email (optional)', border: OutlineInputBorder()),
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              initialValue: _guestState,
+              decoration: const InputDecoration(labelText: 'Guest state (GST)', border: OutlineInputBorder()),
+              items: _states.entries
+                  .map((e) => DropdownMenuItem(value: e.key, child: Text('${e.key} — ${e.value}')))
+                  .toList(),
+              onChanged: (v) => setState(() => _guestState = v),
             ),
             const SizedBox(height: 12),
             TextFormField(

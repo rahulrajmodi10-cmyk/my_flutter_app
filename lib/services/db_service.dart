@@ -150,6 +150,66 @@ class DbService {
   Future<void> setBookingStatus(String bookingId, String status) =>
       _client.from('booking').update({'status': status}).eq('id', bookingId);
 
+  /// Check-in flow: booking -> checked-in, room -> occupied, folio opened,
+  /// and any advance is posted as the first payment (idempotent).
+  Future<void> checkInBooking(String bookingId) async {
+    final row = await _client.from('booking').select().eq('id', bookingId).single();
+    await _client.from('booking').update({'status': 'checked-in'}).eq('id', bookingId);
+    await setRoomStatus(row['room_id'] as String, 'occupied');
+    var folio = await folioForBooking(bookingId);
+    folio ??= await openFolio(bookingId);
+    final advance = (row['advance'] as num?)?.toDouble() ?? 0;
+    if (advance > 0) {
+      final existing = await _client
+          .from('payment')
+          .select('id')
+          .eq('folio_id', folio.id)
+          .limit(1);
+      if (existing.isEmpty) {
+        await addPayment(folioId: folio.id, amount: advance, method: 'cash');
+      }
+    }
+  }
+
+  /// Latest active booking for a room ('booked' or 'checked-in'), if any.
+  Future<Map<String, dynamic>?> activeBookingForRoom(String roomId) async {
+    final row = await _client
+        .from('booking')
+        .select()
+        .eq('room_id', roomId)
+        .inFilter('status', ['booked', 'checked-in'])
+        .order('check_in', ascending: false)
+        .limit(1)
+        .maybeSingle();
+    return row;
+  }
+
+  // --- admin: property / extras / staff --------------------------------------
+
+  Future<void> updateProperty(Map<String, dynamic> fields) =>
+      _client.from('property').update(fields).eq('id', 1);
+
+  Future<void> addExtra({
+    required String name,
+    required double price,
+    String sacCode = '996331',
+    double gstRate = 18,
+  }) =>
+      _client.from('extra_item').insert({
+        'name': name,
+        'price': price,
+        'sac_code': sacCode,
+        'gst_rate': gstRate,
+      });
+
+  Future<void> deleteExtra(String id) =>
+      _client.from('extra_item').delete().eq('id', id);
+
+  Future<List<Map<String, dynamic>>> listStaff() async {
+    final rows = await _client.from('staff').select('name, email, role').order('name');
+    return rows.cast<Map<String, dynamic>>();
+  }
+
   // --- folio ----------------------------------------------------------------
 
   Future<Folio> openFolio(String bookingId) async {

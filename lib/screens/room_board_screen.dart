@@ -11,15 +11,23 @@ class RoomBoardScreen extends ConsumerWidget {
   const RoomBoardScreen({super.key});
 
   Future<void> _onRoomTap(BuildContext context, WidgetRef ref, RoomWithCategory item) async {
+    final db = ref.read(dbProvider);
+    final pending = await db.activeBookingForRoom(item.room.id);
+    if (!context.mounted) return;
     final action = await showDialog<String>(
       context: context,
       builder: (c) => SimpleDialog(
         title: Text('Room ${item.room.number} (${statusLabel(item.room.status)})'),
         children: [
+          if (pending != null && pending['status'] == 'booked')
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(c, 'checkin'),
+              child: const Text('Check in now'),
+            ),
           if (item.room.isAvailable)
             SimpleDialogOption(
               onPressed: () => Navigator.pop(c, 'book'),
-              child: const Text('New booking / check-in'),
+              child: const Text('New booking'),
             ),
           if (item.room.status == 'occupied')
             SimpleDialogOption(
@@ -43,8 +51,9 @@ class RoomBoardScreen extends ConsumerWidget {
       ),
     );
     if (action == null || !context.mounted) return;
-    final db = ref.read(dbProvider);
     switch (action) {
+      case 'checkin':
+        await db.checkInBooking(pending!['id'] as String);
       case 'book':
         context.push('/bookings/new?roomId=${item.room.id}');
       case 'folio':

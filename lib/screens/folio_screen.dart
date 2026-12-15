@@ -1,8 +1,14 @@
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
 
+import '../models/booking.dart';
+import '../models/guest.dart';
 import '../providers/auth_provider.dart';
 import '../providers/rooms_provider.dart';
 import '../services/invoice_service.dart';
@@ -168,12 +174,12 @@ class FolioScreen extends ConsumerWidget {
     final folio = await db.client.from('folio').select('booking_id').eq('id', folioId).single();
     final bookingRow = await db.client
         .from('booking')
-        .select('guest_id, check_in, check_out, rate')
+        .select()
         .eq('id', folio['booking_id'])
         .single();
     final guestRow = await db.client
         .from('guest')
-        .select('state_code, name, phone, gstin, id_type, id_number_masked')
+        .select()
         .eq('id', bookingRow['guest_id'])
         .single();
     final intraState = (guestRow['state_code'] ?? property.stateCode) == property.stateCode;
@@ -195,6 +201,22 @@ class FolioScreen extends ConsumerWidget {
       igst: invoice.igst,
       total: invoice.total,
     );
+
+    // Generate the PDF and share it (WhatsApp/email/print via the share sheet).
+    final bytes = await InvoiceService().buildPdf(
+      property: property,
+      guest: Guest.fromJson(guestRow),
+      booking: Booking.fromJson(bookingRow),
+      invoice: invoice,
+    );
+    final dir = await getTemporaryDirectory();
+    final file = File('${dir.path}/$number.pdf');
+    await file.writeAsBytes(bytes);
+    await SharePlus.instance.share(ShareParams(
+      files: [XFile(file.path)],
+      subject: 'GST invoice $number',
+      text: 'GST invoice $number — total ₹${invoice.total.toStringAsFixed(2)}',
+    ));
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('GST invoice $number issued — total ₹${invoice.total.toStringAsFixed(2)}')),
