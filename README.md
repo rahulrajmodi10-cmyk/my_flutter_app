@@ -52,6 +52,15 @@ flutter run -d windows --dart-define=...   # or macos / linux
   shims around the x86_64 SDK/NDK binaries — `flutter build apk --debug` produced
   `app-debug.apk` on-device. See `docs/LOCAL_BUILD_NOTES.md` for the recipe.
 
+## Windows desktop app
+
+`flutter build windows` must run on Windows, so use CI:
+`docs/ci-workflow.yml` has a `windows` job (artifact `gphms-windows.zip`,
+containing `gphms.exe`). Add it as `.github/workflows/build.yml` via the GitHub
+web UI, add repo secrets `SUPABASE_URL` + `SUPABASE_ANON_KEY`, then download
+the zip from the Actions run. On a Windows machine you can also build directly:
+`flutter build windows --release --dart-define=SUPABASE_URL=... --dart-define=SUPABASE_ANON_KEY=...`
+
 ## Docs
 
 - [docs/DESIGN.md](docs/DESIGN.md) — data model, screens, GST rules, security
