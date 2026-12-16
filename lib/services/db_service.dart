@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -10,6 +11,57 @@ import '../models/guest.dart';
 import '../models/property.dart';
 import '../models/room.dart';
 import '../models/staff.dart';
+
+/// Wrap a realtime stream: if the websocket fails (e.g. blocked network /
+/// proxy / no Supabase realtime on the project), fall back to polling REST
+/// every [pollInterval] instead of surfacing an error to the UI.
+Stream<List<T>> _realtimeOrPoll<T>({
+  required Stream<List<T>> realtime,
+  required Future<List<T>> Function() fetch,
+  Duration pollInterval = const Duration(seconds: 15),
+}) {
+  late final StreamController<List<T>> controller;
+  StreamSubscription<List<T>>? sub;
+  Timer? timer;
+  var fellBack = false;
+
+  Future<void> poll() async {
+    try {
+      controller.add(await fetch());
+    } catch (e, st) {
+      controller.addError(e, st);
+    }
+  }
+
+  void startPolling() {
+    if (fellBack) return;
+    fellBack = true;
+    poll();
+    timer = Timer.periodic(pollInterval, (_) => poll());
+  }
+
+  controller = StreamController<List<T>>(
+    onListen: () {
+      sub = realtime.listen(
+        (data) {
+          if (fellBack) {
+            fellBack = false;
+            timer?.cancel();
+            timer = null;
+          }
+          controller.add(data);
+        },
+        onError: (_) => startPolling(),
+        onDone: startPolling,
+      );
+    },
+    onCancel: () async {
+      await sub?.cancel();
+      timer?.cancel();
+    },
+  );
+  return controller.stream;
+}
 
 /// Thin wrapper over the Supabase client: queries, RPCs, realtime streams.
 class DbService {
@@ -58,11 +110,16 @@ class DbService {
     return Property.fromJson(row);
   }
 
-  Stream<List<Room>> roomsStream() => _client
-      .from('room')
-      .stream(primaryKey: ['id'])
-      .order('number')
-      .map((rows) => rows.map(Room.fromJson).toList());
+  Stream<List<Room>> roomsStream() => _realtimeOrPoll(
+        realtime: _client
+            .from('room')
+            .stream(primaryKey: ['id'])
+            .order('number')
+            .map((rows) => rows.map(Room.fromJson).toList()),
+        fetch: () async => (await _client.from('room').select().order('number'))
+            .map(Room.fromJson)
+            .toList(),
+      );
 
   Future<List<RoomCategory>> roomCategories() async {
     final rows = await _client.from('room_category').select().order('base_price');
@@ -89,14 +146,23 @@ class DbService {
 
   // --- bookings -------------------------------------------------------------
 
-  Stream<List<Booking>> activeBookingsStream() => _client
-      .from('booking')
-      .stream(primaryKey: ['id'])
-      .order('check_in')
-      .map((rows) => rows
-          .map(Booking.fromJson)
-          .where((b) => b.status == 'booked' || b.status == 'checked-in')
-          .toList());
+  Stream<List<Booking>> activeBookingsStream() => _realtimeOrPoll(
+        realtime: _client
+            .from('booking')
+            .stream(primaryKey: ['id'])
+            .order('check_in')
+            .map((rows) => rows
+                .map(Booking.fromJson)
+                .where((b) => b.status == 'booked' || b.status == 'checked-in')
+                .toList()),
+        fetch: () async => (await _client
+                .from('booking')
+                .select()
+                .inFilter('status', ['booked', 'checked-in'])
+                .order('check_in'))
+            .map(Booking.fromJson)
+            .toList(),
+      );
 
   Future<Booking> createBooking(Booking booking) async {
     // The no_overlap_per_room exclusion constraint rejects double bookings.
@@ -440,19 +506,37 @@ class DbService {
     return row == null ? null : Folio.fromJson(row);
   }
 
-  Stream<List<Charge>> chargesStream(String folioId) => _client
-      .from('charge')
-      .stream(primaryKey: ['id'])
-      .eq('folio_id', folioId)
-      .order('posted_at')
-      .map((rows) => rows.map(Charge.fromJson).toList());
+  Stream<List<Charge>> chargesStream(String folioId) => _realtimeOrPoll(
+        realtime: _client
+            .from('charge')
+            .stream(primaryKey: ['id'])
+            .eq('folio_id', folioId)
+            .order('posted_at')
+            .map((rows) => rows.map(Charge.fromJson).toList()),
+        fetch: () async => (await _client
+                .from('charge')
+                .select()
+                .eq('folio_id', folioId)
+                .order('posted_at'))
+            .map(Charge.fromJson)
+            .toList(),
+      );
 
-  Stream<List<Payment>> paymentsStream(String folioId) => _client
-      .from('payment')
-      .stream(primaryKey: ['id'])
-      .eq('folio_id', folioId)
-      .order('paid_at')
-      .map((rows) => rows.map(Payment.fromJson).toList());
+  Stream<List<Payment>> paymentsStream(String folioId) => _realtimeOrPoll(
+        realtime: _client
+            .from('payment')
+            .stream(primaryKey: ['id'])
+            .eq('folio_id', folioId)
+            .order('paid_at')
+            .map((rows) => rows.map(Payment.fromJson).toList()),
+        fetch: () async => (await _client
+                .from('payment')
+                .select()
+                .eq('folio_id', folioId)
+                .order('paid_at'))
+            .map(Payment.fromJson)
+            .toList(),
+      );
 
   Future<void> addCharge({
     required String folioId,
