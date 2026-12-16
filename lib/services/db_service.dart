@@ -1,7 +1,10 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../config/supabase_config.dart';
 import '../models/booking.dart';
 import '../models/guest.dart';
 import '../models/property.dart';
@@ -206,8 +209,215 @@ class DbService {
       _client.from('extra_item').delete().eq('id', id);
 
   Future<List<Map<String, dynamic>>> listStaff() async {
-    final rows = await _client.from('staff').select('name, email, role').order('name');
+    final rows = await _client.from('staff').select('id, name, email, role').order('name');
     return rows.cast<Map<String, dynamic>>();
+  }
+
+  /// Create a staff account: a Supabase Auth user (email + PIN) plus the
+  /// matching `staff` row.
+  ///
+  /// The signup call goes over plain HTTP with the anon key so that the
+  /// admin's own session is NOT replaced by the newly created user's session
+  /// (which is what happens when it is done through the auth client).
+  Future<Map<String, dynamic>> createStaff({
+    required String name,
+    required String email,
+    required String pin,
+    required String role,
+  }) async {
+    if (pin.length < 6) {
+      throw Exception('PIN must be at least 6 characters');
+    }
+    final res = await http.post(
+      Uri.parse('${SupabaseConfig.url}/auth/v1/signup'),
+      headers: {
+        'apikey': SupabaseConfig.anonKey,
+        'Authorization': 'Bearer ${SupabaseConfig.anonKey}',
+        'Content-Type': 'application/json',
+      },
+      body: jsonEncode({
+        'email': email.trim(),
+        'password': pin,
+        'data': {'name': name.trim()},
+      }),
+    );
+    Map<String, dynamic> body = {};
+    try {
+      body = jsonDecode(res.body) as Map<String, dynamic>;
+    } catch (_) {
+      // fall through to the generic error below
+    }
+    if (res.statusCode != 200) {
+      final msg = (body['msg'] ?? body['error_description'] ?? body['message'] ?? 'signup failed')
+          .toString();
+      throw Exception(_friendlyAuthError(msg));
+    }
+    final id = body['id'] as String?;
+    if (id == null) throw Exception('Signup did not return a user id');
+
+    final row = await _client
+        .from('staff')
+        .insert({
+          'id': id,
+          'name': name.trim(),
+          'email': email.trim().toLowerCase(),
+          'role': role,
+        })
+        .select()
+        .single();
+    return row;
+  }
+
+  static String _friendlyAuthError(String msg) {
+    final m = msg.toLowerCase();
+    if (m.contains('already registered') || m.contains('already been registered')) {
+      return 'That email already has an account';
+    }
+    if (m.contains('password')) return 'PIN rejected: $msg';
+    if (m.contains('email rate limit') || m.contains('rate limit')) {
+      return 'Too many signups right now — wait a minute and try again';
+    }
+    return msg;
+  }
+
+  /// Change a staff member's role (admin only — enforced by RLS).
+  Future<void> updateStaffRole(String id, String role) =>
+      _client.from('staff').update({'role': role}).eq('id', id);
+
+  /// Remove a staff profile. The auth user stays but loses all access
+  /// (no `staff` row => is_staff() is false => RLS denies everything).
+  Future<void> removeStaff(String id) => _client.from('staff').delete().eq('id', id);
+
+  /// Change the signed-in user's own PIN (Supabase Auth password).
+  Future<void> changeOwnPin(String newPin) async {
+    if (newPin.length < 6) throw Exception('PIN must be at least 6 characters');
+    await _client.auth.updateUser(UserAttributes(password: newPin));
+  }
+
+  /// Email a password-reset link to a staff member so they can set a new PIN.
+  Future<void> sendPinReset(String email) => _client.auth.resetPasswordForEmail(
+        email.trim(),
+        redirectTo: 'https://rahulrajmodi10-cmyk.github.io/my_flutter_app/',
+      );
+
+  // --- reports --------------------------------------------------------------
+
+  /// Bookings arriving on [date] (or departing, when [arrivals] is false),
+  /// with the room number and guest details embedded.
+  Future<List<Map<String, dynamic>>> bookingsOnDate(
+    String date, {
+    bool arrivals = true,
+  }) async {
+    final rows = await _client
+        .from('booking')
+        .select(
+          'id, check_in, check_out, status, source, adults, rate, '
+          'room!inner(number), guest!inner(name, phone)',
+        )
+        .eq(arrivals ? 'check_in' : 'check_out', date)
+        .neq('status', 'cancelled')
+        .order('check_in');
+    return rows.cast<Map<String, dynamic>>();
+  }
+
+  /// In-house bookings (guests currently staying).
+  Future<List<Map<String, dynamic>>> inHouseBookings() async {
+    final rows = await _client
+        .from('booking')
+        .select(
+          'id, check_in, check_out, status, source, adults, rate, '
+          'room!inner(number), guest!inner(name, phone)',
+        )
+        .eq('status', 'checked-in')
+        .order('check_out');
+    return rows.cast<Map<String, dynamic>>();
+  }
+
+  /// Open folios with their charges/payments totals (for outstanding dues).
+  Future<List<OpenFolio>> openFolios() async {
+    final rows = await _client
+        .from('folio')
+        .select(
+          'id, booking_id, '
+          'booking!inner(check_in, check_out, room!inner(number), guest!inner(name, phone))',
+        )
+        .eq('status', 'open');
+    if (rows.isEmpty) return [];
+
+    final ids = rows.map((r) => r['id'] as String).toList();
+    final chargeRows = await _client
+        .from('charge')
+        .select('folio_id, amount')
+        .inFilter('folio_id', ids);
+    final payRows = await _client
+        .from('payment')
+        .select('folio_id, amount')
+        .inFilter('folio_id', ids);
+
+    double sumFor(List<Map<String, dynamic>> list, String folioId) => list
+        .where((r) => r['folio_id'] == folioId)
+        .fold<double>(0, (s, r) => s + (r['amount'] as num).toDouble());
+
+    final out = <OpenFolio>[];
+    for (final r in rows) {
+      final booking = (r['booking'] as Map<String, dynamic>?) ?? const {};
+      final room = (booking['room'] as Map<String, dynamic>?) ?? const {};
+      final guest = (booking['guest'] as Map<String, dynamic>?) ?? const {};
+      final id = r['id'] as String;
+      out.add(OpenFolio(
+        id: id,
+        bookingId: r['booking_id'] as String,
+        roomNumber: (room['number'] ?? '—').toString(),
+        guestName: (guest['name'] ?? 'Guest').toString(),
+        guestPhone: (guest['phone'] ?? '').toString(),
+        checkIn: DateTime.tryParse((booking['check_in'] ?? '').toString()) ?? DateTime.now(),
+        checkOut: DateTime.tryParse((booking['check_out'] ?? '').toString()) ?? DateTime.now(),
+        charges: sumFor(chargeRows, id),
+        payments: sumFor(payRows, id),
+      ));
+    }
+    out.sort((a, b) => b.balance.compareTo(a.balance));
+    return out;
+  }
+
+  /// Total payments received in the half-open date range [from, to).
+  Future<double> revenueBetween(String from, String to) async {
+    final rows = await _client
+        .from('payment')
+        .select('amount')
+        .gte('paid_at', from)
+        .lt('paid_at', to);
+    return rows.fold<double>(0, (s, r) => s + (r['amount'] as num).toDouble());
+  }
+
+  /// Payments grouped by method in the half-open date range [from, to).
+  Future<Map<String, double>> salesByMethod(String from, String to) async {
+    final rows = await _client
+        .from('payment')
+        .select('amount, method')
+        .gte('paid_at', from)
+        .lt('paid_at', to);
+    final map = <String, double>{};
+    for (final r in rows) {
+      final m = (r['method'] ?? 'other').toString();
+      map[m] = (map[m] ?? 0) + (r['amount'] as num).toDouble();
+    }
+    return map;
+  }
+
+  /// Count of bookings per source (OTA / direct / walk-in) for a date range.
+  Future<Map<String, int>> bookingSources(String from, String to) async {
+    final rows = await _client
+        .from('booking')
+        .select('source')
+        .gte('check_in', from)
+        .lt('check_in', to);
+    final map = <String, int>{};
+    for (final r in rows) {
+      final s = (r['source'] ?? 'other').toString();
+      map[s] = (map[s] ?? 0) + 1;
+    }
+    return map;
   }
 
   // --- folio ----------------------------------------------------------------
@@ -329,4 +539,32 @@ class DbService {
 
   Future<String> signedUrl(String bucket, String path, {int expiresIn = 3600}) =>
       _client.storage.from(bucket).createSignedUrl(path, expiresIn);
+}
+
+/// An open folio with its running totals — used by the reports screen.
+class OpenFolio {
+  final String id;
+  final String bookingId;
+  final String roomNumber;
+  final String guestName;
+  final String guestPhone;
+  final DateTime checkIn;
+  final DateTime checkOut;
+  final double charges;
+  final double payments;
+
+  const OpenFolio({
+    required this.id,
+    required this.bookingId,
+    required this.roomNumber,
+    required this.guestName,
+    required this.guestPhone,
+    required this.checkIn,
+    required this.checkOut,
+    required this.charges,
+    required this.payments,
+  });
+
+  double get balance => charges - payments;
+  int get nights => checkOut.difference(checkIn).inDays;
 }

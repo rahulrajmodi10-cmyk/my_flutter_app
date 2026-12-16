@@ -15,6 +15,7 @@ import 'screens/room_board_screen.dart';
 import 'screens/rooms_admin_screen.dart';
 import 'screens/scan_id_screen.dart';
 import 'screens/settings_screen.dart';
+import 'screens/staff_admin_screen.dart';
 
 class GphmsApp extends ConsumerWidget {
   const GphmsApp({super.key});
@@ -52,6 +53,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/rooms', builder: (c, s) => const RoomBoardScreen()),
       GoRoute(path: '/rooms-admin', builder: (c, s) => const RoomsAdminScreen()),
       GoRoute(path: '/extras-admin', builder: (c, s) => const ExtrasAdminScreen()),
+      GoRoute(path: '/staff-admin', builder: (c, s) => const StaffAdminScreen()),
       GoRoute(
         path: '/bookings/new',
         builder: (c, s) {

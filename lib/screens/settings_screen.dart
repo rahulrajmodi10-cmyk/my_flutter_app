@@ -71,9 +71,16 @@ class SettingsScreen extends ConsumerWidget {
               ListTile(
                 leading: const Icon(Icons.people),
                 title: const Text('Staff accounts'),
-                subtitle: const Text('Who can sign in'),
+                subtitle: const Text('Add staff, change roles, send PIN resets'),
                 trailing: const Icon(Icons.chevron_right),
-                onTap: () => _showStaff(context, ref),
+                onTap: () => context.push('/staff-admin'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.password),
+                title: const Text('Change my PIN'),
+                subtitle: const Text('Update the PIN you sign in with'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => _changePin(context, ref),
               ),
               if (!isAdmin)
                 const Padding(
@@ -134,27 +141,64 @@ class SettingsScreen extends ConsumerWidget {
     }
   }
 
-  Future<void> _showStaff(BuildContext context, WidgetRef ref) async {
-    final db = ref.read(dbProvider);
-    final rows = await db.listStaff();
-    if (!context.mounted) return;
-    await showDialog(
+  Future<void> _changePin(BuildContext context, WidgetRef ref) async {
+    final pin = TextEditingController();
+    final confirm = TextEditingController();
+    String? error;
+    final ok = await showDialog<bool>(
       context: context,
-      builder: (c) => AlertDialog(
-        title: const Text('Staff accounts'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: rows
-              .map((s) => ListTile(
-                    dense: true,
-                    leading: const Icon(Icons.person),
-                    title: Text(s['name'] as String),
-                    subtitle: Text('${s['email']} — ${s['role']}'),
-                  ))
-              .toList(),
+      builder: (c) => StatefulBuilder(
+        builder: (c, setState) => AlertDialog(
+          title: const Text('Change my PIN'),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            TextField(
+              controller: pin,
+              decoration: const InputDecoration(labelText: 'New PIN (min 6 characters)'),
+              obscureText: true,
+            ),
+            TextField(
+              controller: confirm,
+              decoration: const InputDecoration(labelText: 'Repeat PIN'),
+              obscureText: true,
+            ),
+            if (error != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: Text(error!, style: const TextStyle(color: Colors.red, fontSize: 12)),
+              ),
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+            ElevatedButton(
+              onPressed: () {
+                if (pin.text.length < 6) {
+                  setState(() => error = 'PIN must be at least 6 characters');
+                  return;
+                }
+                if (pin.text != confirm.text) {
+                  setState(() => error = 'PINs do not match');
+                  return;
+                }
+                Navigator.pop(c, true);
+              },
+              child: const Text('Save'),
+            ),
+          ],
         ),
-        actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('Close'))],
       ),
     );
+    if (ok != true) return;
+    try {
+      await ref.read(dbProvider).changeOwnPin(pin.text);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('PIN updated — use it next time you sign in')),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not change PIN: $e')));
+      }
+    }
   }
 }

@@ -197,7 +197,11 @@ create table if not exists audit_log (
   at timestamptz not null default now()
 );
 
-create or replace function log_audit() returns trigger language plpgsql as $$
+-- SECURITY DEFINER: the trigger runs as the owner, so its insert into
+-- audit_log is not blocked by the audit_log RLS policy (without this, every
+-- insert into guest / booking / payment fails with "violates row-level
+-- security policy for table audit_log").
+create or replace function log_audit() returns trigger language plpgsql security definer set search_path = public, pg_temp as $$
 begin
   insert into audit_log (staff_id, action, entity, entity_id, details)
   values (auth.uid(), tg_op, tg_table_name, coalesce(new.id::text, old.id::text), to_jsonb(coalesce(new, old)));
@@ -255,9 +259,19 @@ create or replace function is_admin() returns boolean language sql stable securi
 $$;
 
 -- Any authenticated staff member can read; writes restricted per table below.
+-- Staff rows: everyone signed in can read, only admins can add/change/remove.
 drop policy if exists p on staff;
 drop policy if exists p on staff;
-create policy p on staff for all using (is_staff()) with check (is_staff());
+create policy p on staff for select using (is_staff());
+drop policy if exists p_admin on staff;
+drop policy if exists p_admin on staff;
+create policy p_admin on staff for insert with check (is_admin());
+drop policy if exists p_admin_update on staff;
+drop policy if exists p_admin_update on staff;
+create policy p_admin_update on staff for update using (is_admin()) with check (is_admin());
+drop policy if exists p_admin_delete on staff;
+drop policy if exists p_admin_delete on staff;
+create policy p_admin_delete on staff for delete using (is_admin());
 drop policy if exists p on property;
 drop policy if exists p on property;
 create policy p on property for select using (is_staff());
@@ -301,6 +315,10 @@ create policy p on invoice for all using (is_staff()) with check (is_staff());
 drop policy if exists p on audit_log;
 drop policy if exists p on audit_log;
 create policy p on audit_log for select using (is_staff());
+-- staff may append audit rows (the trigger itself runs as security definer)
+drop policy if exists p_insert on audit_log;
+drop policy if exists p_insert on audit_log;
+create policy p_insert on audit_log for insert with check (is_staff());
 drop policy if exists p_admin_del on audit_log;
 create policy p_admin_del on audit_log for delete using (is_admin());
 
