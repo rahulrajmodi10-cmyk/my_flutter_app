@@ -37,8 +37,10 @@ NDK's ld.lld instead of Termux's aarch64 one.
 (`/data/local/tmp/opencode/x86libs/sysroot/usr/lib/x86_64-linux-gnu`: libz from
 the debian `zlib1g` amd64 deb, libstdc++/libgcc from the proot rootfs).
 
-`android/gradle.properties` sets `android.aapt2FromMavenOverride` to the
-shimmed aapt2; `android/settings.gradle.kts` uses AGP 9.1.1 (Flutter 3.50 min).
+The aapt2 override lives in the **machine-local** `~/.gradle/gradle.properties`
+(`android.aapt2FromMavenOverride=/data/local/tmp/android-sdk/build-tools/36.0.0/aapt2`),
+*not* in the repo — committing it broke CI. `android/gradle.properties` in git only
+has portable settings. `android/settings.gradle.kts` uses AGP 9.1.1 (Flutter 3.50 min).
 
 ## Verified on this device
 
