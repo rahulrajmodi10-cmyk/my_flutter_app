@@ -74,14 +74,24 @@ The script builds the web release (with `--base-href=/my_flutter_app/`), pushes 
 to the `gh-pages` branch and enables Pages for the repo. CI can do the same
 automatically — see the `pages` job in `docs/ci-workflow.yml`.
 
+GitHub Pages is served from the `gh-pages` branch (already live). The simplest
+update flow is `docs/deploy_pages.sh` above. If you would rather have CI deploy
+Pages on every push, switch Pages to **Source: GitHub Actions**
+(Settings → Pages) and add the `pages` job from `docs/ci-workflow.yml` — otherwise
+that job fails on branch-based Pages.
+
 ## Windows desktop app
 
-`flutter build windows` must run on Windows, so use CI:
-`docs/ci-workflow.yml` has a `windows` job (artifact `gphms-windows.zip`,
-containing `gphms.exe`). Add it as `.github/workflows/build.yml` via the GitHub
-web UI, add repo secrets `SUPABASE_URL` + `SUPABASE_ANON_KEY`, then download
-the zip from the Actions run. On a Windows machine you can also build directly:
-`flutter build windows --release --dart-define=SUPABASE_URL=... --dart-define=SUPABASE_ANON_KEY=...`
+`flutter build windows` must run on Windows. Two options:
+
+1. **GitHub Actions** — copy `docs/ci-workflow.yml` to `.github/workflows/build.yml`
+   (the `workflow` scope is needed for pushes, so do it in the web UI:
+   *Add file → Create new file* → paste → *Commit new file*), delete
+   `.github/workflows/swift.yml` (leftover template), then add repo secrets
+   `SUPABASE_URL` and `SUPABASE_ANON_KEY` (*Settings → Secrets and variables →
+   Actions*). The `windows` job produces `gphms-windows.zip` (`gphms.exe`) as an
+   artifact on every push.
+2. **On any Windows PC**: `flutter build windows --release --dart-define=SUPABASE_URL=... --dart-define=SUPABASE_ANON_KEY=...`
 
 ## Docs
 
