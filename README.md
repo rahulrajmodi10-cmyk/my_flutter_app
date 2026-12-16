@@ -5,13 +5,17 @@ hotel, backed by **Supabase** for realtime multi-device entry.
 
 ## Features
 
-- Live room board (32 rooms), synced in realtime across devices
+- Live room board (32 rooms), synced in realtime across devices (automatic REST polling fallback if websockets are blocked)
 - Bookings, check-in / check-out, room status (available / occupied / cleaning / maintenance / blocked)
+- Floor-wise room management (add/delete rooms, add categories) in Settings → Rooms & categories
 - Folios with extras (food, laundry, minibar, parking…), payments & receipts
 - **GST-compliant invoices**: GSTIN, SAC codes, CGST+SGST (intra-state) or IGST (inter-state), QR, PDF
 - **ID scan** (Aadhaar / PAN / Voter / Passport / DL) with on-device OCR; Aadhaar stored masked (last 4 digits)
 - Customer photo capture at check-in
 - Staff roles (admin / receptionist) with PIN login, audit log, RLS
+- **Staff admin** (Settings → Staff accounts): add staff, change roles, send PIN reset, remove access; change your own PIN
+- **Reports**: arrivals / departures / in-house, housekeeping board, occupancy, day & month revenue by payment method, outstanding balances, booking sources
+- Exit confirmation dialog, remember-me email on the login screen
 
 ## Setup
 
