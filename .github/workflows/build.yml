@@ -1,0 +1,64 @@
+name: Build gphms
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.0'
+      - run: flutter pub get
+      - run: flutter analyze
+      # Secrets (Settings -> Secrets and variables -> Actions):
+      #   SUPABASE_URL, SUPABASE_ANON_KEY — baked into the web bundle.
+      - run: flutter build web --release --base-href=/my_flutter_app/ --dart-define=SUPABASE_URL=${{ secrets.SUPABASE_URL }} --dart-define=SUPABASE_ANON_KEY=${{ secrets.SUPABASE_ANON_KEY }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gphms-web
+          path: build/web
+
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.0'
+          channel: 'stable'
+      - run: flutter pub get
+      - run: flutter analyze
+      # CI runners are x86_64, so the stock NDK works natively here.
+      - run: flutter build apk --debug
+        # add `--release` + signing secrets for store builds later
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gphms-apk-debug
+          path: build/app/outputs/flutter-apk/app-debug.apk
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.0'
+          channel: 'stable'
+      - run: flutter pub get
+      - run: flutter analyze
+      # Secrets (Settings -> Secrets and variables -> Actions):
+      #   SUPABASE_URL, SUPABASE_ANON_KEY — baked into the exe.
+      - run: flutter build windows --release --dart-define=SUPABASE_URL=${{ secrets.SUPABASE_URL }} --dart-define=SUPABASE_ANON_KEY=${{ secrets.SUPABASE_ANON_KEY }}
+      - run: Compress-Archive -Path build\windows\x64\runner\Release\* -DestinationPath gphms-windows.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gphms-windows
+          path: gphms-windows.zip
