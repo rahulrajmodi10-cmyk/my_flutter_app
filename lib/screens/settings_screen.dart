@@ -90,6 +90,25 @@ class SettingsScreen extends ConsumerWidget {
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => _changePin(context, ref),
               ),
+              if (isAdmin) ...[
+                const Divider(),
+                ListTile(
+                  leading: const Icon(Icons.nightlight_round),
+                  title: const Text('Night audit'),
+                  subtitle: const Text(
+                    'Post room charges for every night stayed (idempotent)',
+                  ),
+                  trailing: const Icon(Icons.play_arrow),
+                  onTap: () => _runNightAudit(context, ref),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.history),
+                  title: const Text('Audit log'),
+                  subtitle: const Text('Who changed what — guests, bookings, payments'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => context.push('/audit-log'),
+                ),
+              ],
               if (!isAdmin)
                 const Padding(
                   padding: EdgeInsets.all(12),
@@ -176,6 +195,45 @@ class SettingsScreen extends ConsumerWidget {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Save failed: $e')));
       }
+    }
+  }
+
+  /// Night audit: post room charges for every night stayed.
+  ///
+  /// The Postgres function is idempotent, so it is safe to run as often as
+  /// you like — running it twice for the same date posts nothing extra.
+  Future<void> _runNightAudit(BuildContext context, WidgetRef ref) async {
+    final db = ref.read(dbProvider);
+    final messenger = ScaffoldMessenger.of(context);
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Run night audit'),
+        content: const Text(
+          'This posts a room charge for every night stayed by checked-in '
+          'guests that has not been charged yet.\n\n'
+          'It is safe to run more than once — charges already posted are '
+          'never duplicated.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+          ElevatedButton(onPressed: () => Navigator.pop(c, true), child: const Text('Run')),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+
+    messenger.showSnackBar(const SnackBar(content: Text('Running night audit…')));
+    try {
+      final posted = await db.runNightAudit();
+      messenger.showSnackBar(SnackBar(
+        content: Text(posted == 0
+            ? 'Night audit complete — no new charges were due'
+            : 'Night audit complete — posted $posted room charge${posted == 1 ? '' : 's'}'),
+      ));
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('Night audit failed: $e')));
     }
   }
 

@@ -3,10 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'providers/auth_provider.dart';
+import 'screens/audit_log_screen.dart';
 import 'screens/booking_form_screen.dart';
 import 'screens/dashboard_screen.dart';
 import 'screens/extras_admin_screen.dart';
 import 'screens/folio_screen.dart';
+import 'screens/guest_detail_screen.dart';
 import 'screens/guests_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/payments_screen.dart';
@@ -67,8 +69,13 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(path: '/scan-id', builder: (c, s) => const ScanIdScreen()),
       GoRoute(path: '/guests', builder: (c, s) => const GuestsScreen()),
+      GoRoute(
+        path: '/guests/:id',
+        builder: (c, s) => GuestDetailScreen(guestId: s.pathParameters['id']!),
+      ),
       GoRoute(path: '/payments', builder: (c, s) => const PaymentsScreen()),
       GoRoute(path: '/reports', builder: (c, s) => const ReportsScreen()),
+      GoRoute(path: '/audit-log', builder: (c, s) => const AuditLogScreen()),
       GoRoute(path: '/settings', builder: (c, s) => const SettingsScreen()),
     ],
   );

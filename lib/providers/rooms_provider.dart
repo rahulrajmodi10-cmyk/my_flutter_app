@@ -21,6 +21,16 @@ final activeBookingsProvider = StreamProvider<List<Booking>>((ref) {
   return ref.watch(dbProvider).activeBookingsStream();
 });
 
+/// Total guests on record — shown on the dashboard.
+final guestCountProvider = FutureProvider<int>((ref) {
+  return ref.watch(dbProvider).guestCount();
+});
+
+/// Guests currently checked in — shown on the dashboard.
+final inHouseCountProvider = FutureProvider<int>((ref) {
+  return ref.watch(dbProvider).inHouseGuestCount();
+});
+
 const _fallbackCategory = RoomCategory(
   id: '',
   name: '—',

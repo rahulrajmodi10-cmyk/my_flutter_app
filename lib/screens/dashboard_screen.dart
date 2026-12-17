@@ -15,6 +15,8 @@ class DashboardScreen extends ConsumerWidget {
     final board = ref.watch(roomBoardProvider);
     final bookings = ref.watch(activeBookingsProvider);
     final staff = ref.watch(staffProvider);
+    final guestCount = ref.watch(guestCountProvider);
+    final inHouse = ref.watch(inHouseCountProvider);
 
     return PopScope(
       canPop: false,
@@ -72,7 +74,18 @@ class DashboardScreen extends ConsumerWidget {
               _StatCard('Occupancy', '${rooms.isEmpty ? 0 : (occupied / rooms.length * 100).toStringAsFixed(0)}%', Icons.pie_chart),
               _StatCard("Today's arrivals", '$todaysIn', Icons.flight_land),
               _StatCard('New booking', '+', Icons.add_box, onTap: () => context.push('/bookings/new')),
-              _StatCard('Guests', '…', Icons.people, onTap: () => context.go('/guests')),
+              _StatCard(
+                'Guests',
+                guestCount.asData?.value.toString() ?? '—',
+                Icons.people,
+                onTap: () => context.go('/guests'),
+              ),
+              _StatCard(
+                'In house',
+                inHouse.asData?.value.toString() ?? '—',
+                Icons.hotel_class,
+                onTap: () => context.go('/rooms'),
+              ),
               _StatCard('Payments', '₹', Icons.payments, onTap: () => context.go('/payments')),
               _StatCard('Reports', '📊', Icons.bar_chart, onTap: () => context.go('/reports')),
             ],

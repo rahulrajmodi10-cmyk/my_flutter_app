@@ -63,9 +63,91 @@ class InvoiceService {
     return '$y-${(y + 1).toString().substring(2)}';
   }
 
+  /// Amount in words, Indian numbering system (lakh / crore), as required on
+  /// a GST invoice. E.g. 1234.50 -> "One Thousand Two Hundred Thirty Four
+  /// Rupees and Fifty Paise Only".
   static String amountInWords(double amount) {
-    // Simple formatting; for legal invoices use a full num-to-words package.
-    return '${amount.toStringAsFixed(2)} only';
+    final negative = amount < 0;
+    final abs = amount.abs();
+
+    var rupees = abs.floor();
+    var paise = ((abs - rupees) * 100).round();
+    // Rounding can push the paise over 99 (e.g. 10.999 -> 100 paise).
+    if (paise >= 100) {
+      rupees += 1;
+      paise -= 100;
+    }
+
+    if (rupees == 0 && paise == 0) {
+      return negative ? 'Minus Zero Rupees Only' : 'Zero Rupees Only';
+    }
+
+    final parts = <String>[];
+    if (rupees > 0) {
+      parts.add('${_rupeesInWords(rupees)} ${rupees == 1 ? 'Rupee' : 'Rupees'}');
+    }
+    if (paise > 0) {
+      parts.add('${_underHundred(paise)} ${paise == 1 ? 'Paise' : 'Paise'}');
+    }
+
+    final result = '${parts.join(' and ')} Only';
+    return negative ? 'Minus $result' : result;
+  }
+
+  static const _ones = [
+    '', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight',
+    'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen',
+    'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen',
+  ];
+
+  static const _tens = [
+    '', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy',
+    'Eighty', 'Ninety',
+  ];
+
+  /// 0..99
+  static String _underHundred(int n) {
+    if (n < 20) return _ones[n];
+    final t = _tens[n ~/ 10];
+    final o = _ones[n % 10];
+    return o.isEmpty ? t : '$t $o';
+  }
+
+  /// 0..999
+  static String _underThousand(int n) {
+    final hundreds = n ~/ 100;
+    final rest = n % 100;
+    final parts = <String>[];
+    if (hundreds > 0) parts.add('${_underHundred(hundreds)} Hundred');
+    if (rest > 0) parts.add(_underHundred(rest));
+    return parts.join(' ');
+  }
+
+  /// A small count (the crore / lakh / thousand multiplier) as words.
+  static String _count(int n) {
+    if (n < 20) return _ones[n];
+    if (n < 100) return _underHundred(n);
+    if (n < 1000) return _underThousand(n);
+    // Beyond a thousand crores — fall back to digits (never seen on a hotel
+    // invoice, but the code must not crash).
+    return n.toString();
+  }
+
+  /// Indian grouping: crore, lakh, thousand, hundred.
+  static String _rupeesInWords(int n) {
+    if (n == 0) return 'Zero';
+
+    final crore = n ~/ 10000000;
+    final lakh = (n % 10000000) ~/ 100000;
+    final thousand = (n % 100000) ~/ 1000;
+    final hundred = n % 1000;
+
+    final parts = <String>[];
+    if (crore > 0) parts.add('${_count(crore)} Crore');
+    if (lakh > 0) parts.add('${_count(lakh)} Lakh');
+    if (thousand > 0) parts.add('${_count(thousand)} Thousand');
+    if (hundred > 0) parts.add(_underThousand(hundred));
+    return parts.join(' ');
   }
 
   /// Render a GST invoice PDF (bytes). Includes seller/buyer GSTIN, SAC,

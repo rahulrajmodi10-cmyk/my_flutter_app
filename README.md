@@ -11,13 +11,14 @@ hotel, backed by **Supabase** for realtime multi-device entry.
 
 - Live room board (32 rooms), synced in realtime across devices (automatic REST polling fallback if websockets are blocked)
 - Bookings, check-in / check-out, room status (available / occupied / cleaning / maintenance / blocked)
-- Floor-wise room management (add/delete rooms, add categories) in Settings → Rooms & categories
+- Floor-wise room management (add/delete rooms, per-room rate override, add categories) in Settings → Rooms & categories
 - Folios with extras (food, laundry, minibar, parking…), payments & receipts
-- **GST-compliant invoices**: GSTIN, SAC codes, CGST+SGST (intra-state) or IGST (inter-state), QR, PDF
+- **GST-compliant invoices**: GSTIN, SAC codes, CGST+SGST (intra-state) or IGST (inter-state), amount in words (Indian lakh/crore), QR, PDF — printed/downloaded and stored in the private `invoices` bucket
 - **ID scan** (Aadhaar / PAN / Voter / Passport / DL) with on-device OCR; Aadhaar stored masked (last 4 digits)
-- Customer photo capture at check-in
+- Customer photo capture at check-in; guest profile shows the photo and the scanned ID via short-lived signed URLs
 - Staff roles (admin / receptionist) with PIN login, audit log, RLS
-- **Staff admin** (Settings → Staff accounts): add staff, change roles, send PIN reset, remove access; change your own PIN
+- **Staff admin** (Settings → Staff accounts): add staff, change roles, send PIN reset, remove access; change your own PIN. The last admin can never be demoted or removed.
+- **Night audit** (Settings → Night audit) posts one room charge per night stayed; idempotent, and can also be scheduled with pg_cron
 - **Reports**: arrivals / departures / in-house, housekeeping board, occupancy, day & month revenue by payment method, outstanding balances, booking sources
 - Exit confirmation dialog, remember-me email on the login screen
 
@@ -26,12 +27,18 @@ hotel, backed by **Supabase** for realtime multi-device entry.
 1. Create a Supabase project, then run, in order: [`supabase/schema.sql`](supabase/schema.sql),
    [`supabase/seed_rooms.sql`](supabase/seed_rooms.sql) (32 rooms, 3 floors,
    4 categories, billable extras), and [`supabase/night_audit.sql`](supabase/night_audit.sql)
-   (auto-posts room charges nightly via pg_cron — enable the extension first, then
-   uncomment the `cron.schedule` line).
+   (auto-posts room charges nightly via pg_cron — enable the extension first).
    Create private storage buckets: `id-docs`, `guest-photos`, `invoices`.
 2. Create staff accounts in Supabase Auth (email + PIN as password) and insert
    rows into `staff` with the same `id` and a role.
-3. Run the app:
+3. Run the optional hardening scripts in the Supabase SQL editor:
+   - [`supabase/gstin_check.sql`](supabase/gstin_check.sql) — database-level GSTIN
+     check-digit constraint (the app also validates client-side).
+   - [`supabase/security_fixes.sql`](supabase/security_fixes.sql) — room DELETE
+     policy, locks down `invoice_series`, protects the last admin, makes
+     receipt numbers atomic and unique, unique category/extra names, and
+     installs the night-audit cron job.
+4. Run the app:
 
 ```sh
 flutter pub get

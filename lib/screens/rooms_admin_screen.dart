@@ -117,6 +117,13 @@ class RoomsAdminScreen extends ConsumerWidget {
             ),
           if (isAdmin)
             SimpleDialogOption(
+              onPressed: () => Navigator.pop(c, 'price'),
+              child: Text(
+                'Set rate override (now ₹${item.price.toStringAsFixed(0)})',
+              ),
+            ),
+          if (isAdmin)
+            SimpleDialogOption(
               onPressed: () => Navigator.pop(c, 'delete'),
               child: const Text('Delete room', style: TextStyle(color: Colors.red)),
             ),
@@ -124,6 +131,11 @@ class RoomsAdminScreen extends ConsumerWidget {
       ),
     );
     if (action == null || !isAdmin) return;
+    if (!context.mounted) return;
+    if (action == 'price') {
+      await _editRateOverride(context, ref, item);
+      return;
+    }
     if (action == 'delete') {
       if (item.room.status == 'occupied') {
         if (context.mounted) {
@@ -161,6 +173,68 @@ class RoomsAdminScreen extends ConsumerWidget {
       return;
     }
     await db.setRoomStatus(item.room.id, action);
+  }
+
+  /// Override the nightly rate for one room (e.g. seasonal pricing).
+  /// Leaving it empty clears the override and falls back to the category price.
+  Future<void> _editRateOverride(
+      BuildContext context, WidgetRef ref, RoomWithCategory item) async {
+    final db = ref.read(dbProvider);
+    final controller = TextEditingController(
+      text: item.room.priceOverride?.toStringAsFixed(0) ?? '',
+    );
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text('Rate override — room ${item.room.number}'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextFormField(
+            controller: controller,
+            autofocus: true,
+            keyboardType: TextInputType.number,
+            decoration: InputDecoration(
+              labelText: 'Rate / night (₹)',
+              helperText:
+                  'Category rate is ₹${item.category.basePrice.toStringAsFixed(0)} — leave empty to use it',
+              border: OutlineInputBorder(),
+            ),
+          ),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+          ElevatedButton(onPressed: () => Navigator.pop(c, true), child: const Text('Save')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    final raw = controller.text.trim();
+    final value = raw.isEmpty ? null : double.tryParse(raw);
+    if (raw.isNotEmpty && value == null) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Enter a valid number')),
+        );
+      }
+      return;
+    }
+    try {
+      await db.setRoomPriceOverride(item.room.id, value);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(value == null
+                ? 'Rate override cleared — using the category rate'
+                : 'Rate override set to ₹${value.toStringAsFixed(0)}'),
+          ),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not save rate: $e')),
+        );
+      }
+    }
   }
 
   Future<void> _addRoom(BuildContext context, WidgetRef ref, {int? floor}) async {

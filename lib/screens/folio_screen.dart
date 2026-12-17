@@ -1,17 +1,16 @@
-import 'dart:io';
-
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
-import 'package:path_provider/path_provider.dart';
-import 'package:share_plus/share_plus.dart';
+import 'package:printing/printing.dart';
 
 import '../models/booking.dart';
 import '../models/guest.dart';
 import '../providers/auth_provider.dart';
 import '../providers/rooms_provider.dart';
 import '../services/invoice_service.dart';
+import '../utils/share_pdf.dart';
 
 /// Folio for one stay: charges (room + extras), payments, GST invoice.
 class FolioScreen extends ConsumerWidget {
@@ -167,60 +166,94 @@ class FolioScreen extends ConsumerWidget {
   Future<void> _issueInvoice(
       BuildContext context, WidgetRef ref, List<dynamic> chargeList) async {
     final db = ref.read(dbProvider);
-    final property = await db.property();
-    final fy = InvoiceService.fyOf(DateTime.now());
-    final number = await db.nextInvoiceNumber(fy, property.invoicePrefix);
-    // guest state vs property state decides CGST/SGST vs IGST
-    final folio = await db.client.from('folio').select('booking_id').eq('id', folioId).single();
-    final bookingRow = await db.client
-        .from('booking')
-        .select()
-        .eq('id', folio['booking_id'])
-        .single();
-    final guestRow = await db.client
-        .from('guest')
-        .select()
-        .eq('id', bookingRow['guest_id'])
-        .single();
-    final intraState = (guestRow['state_code'] ?? property.stateCode) == property.stateCode;
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final property = await db.property();
+      final fy = InvoiceService.fyOf(DateTime.now());
+      final number = await db.nextInvoiceNumber(fy, property.invoicePrefix);
+      // guest state vs property state decides CGST/SGST vs IGST
+      final folio = await db.client.from('folio').select('booking_id').eq('id', folioId).single();
+      final bookingRow = await db.client
+          .from('booking')
+          .select()
+          .eq('id', folio['booking_id'])
+          .single();
+      final guestRow = await db.client
+          .from('guest')
+          .select()
+          .eq('id', bookingRow['guest_id'])
+          .single();
+      final intraState = (guestRow['state_code'] ?? property.stateCode) == property.stateCode;
 
-    final charges = chargeList.map((c) => c as dynamic).toList();
-    final invoice = InvoiceService().build(
-      number: number,
-      fy: fy,
-      charges: charges.cast(),
-      intraState: intraState,
-    );
-    await db.saveInvoice(
-      folioId: folioId,
-      number: number,
-      fy: fy,
-      taxable: invoice.taxable,
-      cgst: invoice.cgst,
-      sgst: invoice.sgst,
-      igst: invoice.igst,
-      total: invoice.total,
-    );
-
-    // Generate the PDF and share it (WhatsApp/email/print via the share sheet).
-    final bytes = await InvoiceService().buildPdf(
-      property: property,
-      guest: Guest.fromJson(guestRow),
-      booking: Booking.fromJson(bookingRow),
-      invoice: invoice,
-    );
-    final dir = await getTemporaryDirectory();
-    final file = File('${dir.path}/$number.pdf');
-    await file.writeAsBytes(bytes);
-    await SharePlus.instance.share(ShareParams(
-      files: [XFile(file.path)],
-      subject: 'GST invoice $number',
-      text: 'GST invoice $number — total ₹${invoice.total.toStringAsFixed(2)}',
-    ));
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('GST invoice $number issued — total ₹${invoice.total.toStringAsFixed(2)}')),
+      final charges = chargeList.map((c) => c as dynamic).toList();
+      final invoice = InvoiceService().build(
+        number: number,
+        fy: fy,
+        charges: charges.cast(),
+        intraState: intraState,
       );
+
+      // Generate the PDF first, so the invoice row and the stored file always
+      // agree (a failed PDF must not leave a dangling invoice record).
+      final bytes = await InvoiceService().buildPdf(
+        property: property,
+        guest: Guest.fromJson(guestRow),
+        booking: Booking.fromJson(bookingRow),
+        invoice: invoice,
+      );
+
+      // Store the PDF in the private `invoices` bucket.
+      String? pdfUrl;
+      try {
+        pdfUrl = await db.uploadPrivate(
+          'invoices',
+          '$number.pdf',
+          bytes,
+        );
+      } catch (_) {
+        // Storage is optional — the invoice is still valid without the file.
+      }
+
+      await db.saveInvoice(
+        folioId: folioId,
+        number: number,
+        fy: fy,
+        taxable: invoice.taxable,
+        cgst: invoice.cgst,
+        sgst: invoice.sgst,
+        igst: invoice.igst,
+        total: invoice.total,
+        pdfUrl: pdfUrl,
+      );
+
+      // Offer the PDF: print / download (all platforms) and the native share
+      // sheet (WhatsApp, email, …) where available.
+      if (kIsWeb) {
+        await Printing.sharePdf(bytes: bytes, filename: '$number.pdf');
+      } else {
+        await Printing.layoutPdf(
+          onLayout: (_) async => bytes,
+          name: 'GST invoice $number',
+        );
+        try {
+          await sharePdf(
+            bytes,
+            '$number.pdf',
+            text: 'GST invoice $number — total ₹${invoice.total.toStringAsFixed(2)}',
+          );
+        } catch (_) {
+          // Sharing is a convenience — the PDF was already printed.
+        }
+      }
+      if (context.mounted) {
+        messenger.showSnackBar(
+          SnackBar(content: Text('GST invoice $number issued — total ₹${invoice.total.toStringAsFixed(2)}')),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        messenger.showSnackBar(SnackBar(content: Text('Could not issue invoice: $e')));
+      }
     }
   }
 

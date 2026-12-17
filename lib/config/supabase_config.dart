@@ -27,6 +27,10 @@ class SupabaseConfig {
   }
 
   /// Persist credentials and (re)initialize if possible.
+  ///
+  /// The Supabase client is a process-wide singleton, so switching projects
+  /// requires re-initializing it. [ensureInitialized] tracks the URL/key it
+  /// was initialized with and re-initializes when they change.
   static Future<void> save(String newUrl, String newKey) async {
     url = newUrl;
     anonKey = newKey;
@@ -36,10 +40,28 @@ class SupabaseConfig {
     await ensureInitialized();
   }
 
+  /// The URL/key the current client was initialized with (null = not yet).
+  static String? _initializedUrl;
+  static String? _initializedKey;
+
+  static bool get isInitialized => _initializedUrl != null;
+
   static Future<void> ensureInitialized() async {
-    if (_initialized) return;
     if (!isConfigured) return;
+    // Already initialized with these exact credentials — nothing to do.
+    if (_initialized && _initializedUrl == url && _initializedKey == anonKey) {
+      return;
+    }
+    if (_initialized) {
+      // The credentials changed. `Supabase.initialize` silently skips when
+      // the singleton already exists, so the old client has to be disposed
+      // first — otherwise the app would keep talking to the old project.
+      await Supabase.instance.dispose();
+      _initialized = false;
+    }
     await Supabase.initialize(url: url, publishableKey: anonKey);
     _initialized = true;
+    _initializedUrl = url;
+    _initializedKey = anonKey;
   }
 }

@@ -128,8 +128,20 @@ class _StaffAdminScreenState extends ConsumerState<StaffAdminScreen> {
 
   Future<void> _onMenu(BuildContext context, Staff s, String action) async {
     final db = ref.read(dbProvider);
+    final list = await _staff;
+    final adminCount = list.where((x) => x.isAdmin).length;
+
+    // Guard against locking everyone out of staff administration: the last
+    // remaining admin cannot be demoted or removed.
+    final isLastAdmin = s.isAdmin && adminCount <= 1;
+
     switch (action) {
       case 'role':
+        if (isLastAdmin) {
+          if (context.mounted) _toast(context, 'Cannot change the role of the last admin');
+          return;
+        }
+        if (!context.mounted) return;
         final role = await showDialog<String>(
           context: context,
           builder: (c) => SimpleDialog(
@@ -145,8 +157,12 @@ class _StaffAdminScreenState extends ConsumerState<StaffAdminScreen> {
           ),
         );
         if (role == null) return;
-        await db.updateStaffRole(s.id, role);
-        _refresh();
+        try {
+          await db.updateStaffRole(s.id, role);
+          _refresh();
+        } catch (e) {
+          if (context.mounted) _toast(context, 'Could not change role: $e');
+        }
       case 'reset':
         try {
           await db.sendPinReset(s.email);
@@ -159,6 +175,13 @@ class _StaffAdminScreenState extends ConsumerState<StaffAdminScreen> {
           if (context.mounted) _toast(context, 'Could not send reset email: $e');
         }
       case 'remove':
+        if (isLastAdmin) {
+          if (context.mounted) {
+            _toast(context, 'Cannot remove the last admin — create another admin first');
+          }
+          return;
+        }
+        if (!context.mounted) return;
         final ok = await showDialog<bool>(
           context: context,
           builder: (c) => AlertDialog(
@@ -271,8 +294,15 @@ class _StaffAdminScreenState extends ConsumerState<StaffAdminScreen> {
           );
       _refresh();
       if (context.mounted) {
+        // The PIN is NOT echoed back — it is shown once, here, and never
+        // stored in plain text by the app. Tell the user to pass it on.
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('${name.text.trim()} can now sign in with PIN ${pin.text}')),
+          SnackBar(
+            content: Text(
+              '${name.text.trim()} created — give them the PIN you just set '
+              '(it is not shown again)',
+            ),
+          ),
         );
       }
     } catch (e) {

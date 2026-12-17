@@ -144,6 +144,31 @@ class DbService {
     return Guest.fromJson(row);
   }
 
+  /// Total number of guests on record (dashboard stat).
+  Future<int> guestCount() async {
+    final res = await _client.from('guest').select('id');
+    return res.length;
+  }
+
+  /// Recent audit-log entries (admin only — enforced by RLS).
+  Future<List<Map<String, dynamic>>> auditLog({int limit = 200}) async {
+    final rows = await _client
+        .from('audit_log')
+        .select('id, staff_id, action, entity, entity_id, details, at')
+        .order('id', ascending: false)
+        .limit(limit);
+    return rows;
+  }
+
+  /// Number of guests who are currently checked in.
+  Future<int> inHouseGuestCount() async {
+    final rows = await _client
+        .from('booking')
+        .select('guest_id')
+        .eq('status', 'checked-in');
+    return rows.length;
+  }
+
   // --- bookings -------------------------------------------------------------
 
   Stream<List<Booking>> activeBookingsStream() => _realtimeOrPoll(
@@ -176,6 +201,11 @@ class DbService {
 
   Future<void> setRoomStatus(String roomId, String status) =>
       _client.from('room').update({'status': status}).eq('id', roomId);
+
+  /// Override the nightly rate for one room. Pass null to clear the override
+  /// and fall back to the category's base price.
+  Future<void> setRoomPriceOverride(String roomId, double? price) =>
+      _client.from('room').update({'price_override': price}).eq('id', roomId);
 
   // --- admin: rooms & categories -------------------------------------------
 
@@ -558,14 +588,29 @@ class DbService {
         'posted_by': _client.auth.currentUser?.id,
       });
 
+  /// Next receipt number.
+  ///
+  /// Uses the `next_receipt_no()` Postgres function, which allocates the
+  /// number atomically. Reading `max(receipt_no)` and adding 1 (the old
+  /// approach) let two receptionists taking a payment at the same time get
+  /// the same receipt number.
+  ///
+  /// If the function has not been installed yet (see
+  /// `supabase/security_fixes.sql`) this falls back to the old max+1 logic so
+  /// payments keep working.
   Future<int> nextReceiptNo() async {
-    final row = await _client
-        .from('payment')
-        .select('receipt_no')
-        .order('receipt_no', ascending: false)
-        .limit(1)
-        .maybeSingle();
-    return (row == null ? 0 : row['receipt_no'] as int) + 1;
+    try {
+      final res = await _client.rpc('next_receipt_no');
+      return (res as num).toInt();
+    } catch (_) {
+      final row = await _client
+          .from('payment')
+          .select('receipt_no')
+          .order('receipt_no', ascending: false)
+          .limit(1)
+          .maybeSingle();
+      return (row == null ? 0 : row['receipt_no'] as int) + 1;
+    }
   }
 
   Future<void> addPayment({
@@ -589,6 +634,25 @@ class DbService {
       'p_prefix': prefix,
     });
     return res as String;
+  }
+
+  /// Post nightly room charges for every checked-in booking.
+  ///
+  /// Calls the `post_nightly_room_charges(p_date)` Postgres function, which
+  /// posts one 'room' charge per night stayed that has not been charged yet.
+  /// It is idempotent — running it twice for the same date posts nothing the
+  /// second time. Returns the number of charges posted.
+  ///
+  /// `date` is the night to audit *up to* (usually today). Pass yesterday to
+  /// backfill a missed night.
+  Future<int> runNightAudit({DateTime? date}) async {
+    final d = date ?? DateTime.now();
+    final res = await _client.rpc('post_nightly_room_charges', params: {
+      'p_date': '${d.year.toString().padLeft(4, '0')}-'
+          '${d.month.toString().padLeft(2, '0')}-'
+          '${d.day.toString().padLeft(2, '0')}',
+    });
+    return (res as num).toInt();
   }
 
   Future<void> saveInvoice({

@@ -1,5 +1,4 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -34,7 +33,7 @@ class _ScanIdScreenState extends ConsumerState<ScanIdScreen> {
       final text = await _service.ocrImage(photo.path);
       setState(() {
         _rawText = text;
-        _parsed = _service.parse(text);
+        _parsed = _service.parse(text, imagePath: photo.path);
       });
       if (_parsed == null && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -59,7 +58,7 @@ class _ScanIdScreenState extends ConsumerState<ScanIdScreen> {
       final text = await _service.ocrImage(img.path);
       setState(() {
         _rawText = text;
-        _parsed = _service.parse(text);
+        _parsed = _service.parse(text, imagePath: img.path);
       });
     } catch (e) {
       if (mounted) {
@@ -76,11 +75,11 @@ class _ScanIdScreenState extends ConsumerState<ScanIdScreen> {
         body: Padding(
           padding: const EdgeInsets.all(16),
           child: Column(children: [
-            if (kIsWeb)
+            if (!_service.isSupported)
               const Card(
                 child: ListTile(
                   leading: Icon(Icons.info_outline),
-                  title: Text('OCR is Android-only'),
+                  title: Text('OCR is Android / iOS only'),
                   subtitle: Text(
                       'Use the Android app for on-device ID scanning. Here, enter the ID details manually on the booking form.'),
                 ),

@@ -1,12 +1,31 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../config/supabase_config.dart';
 import '../models/staff.dart';
 import '../services/db_service.dart';
 
-final dbProvider = Provider<DbService>(
-  (ref) => DbService(Supabase.instance.client),
-);
+/// The database service.
+///
+/// [Supabase.instance] throws when the client has not been initialized yet —
+/// i.e. when the app was built without `--dart-define=SUPABASE_URL/…` and
+/// nothing has been saved on the device yet. Reading this provider must not
+/// crash the app: the login screen shows the "Connection settings" form in
+/// that case, and the provider is invalidated once credentials are saved.
+final dbProvider = Provider<DbService>((ref) {
+  try {
+    return DbService(Supabase.instance.client);
+  } catch (_) {
+    // Placeholder client so the UI still renders. Any actual request fails
+    // with a network error until the user saves connection settings.
+    return DbService(SupabaseClient(
+      SupabaseConfig.url.isEmpty
+          ? 'https://not-configured.invalid'
+          : SupabaseConfig.url,
+      SupabaseConfig.anonKey.isEmpty ? 'not-configured' : SupabaseConfig.anonKey,
+    ));
+  }
+});
 
 final authStateProvider = StreamProvider<AuthState>((ref) {
   return ref.watch(dbProvider).onAuthStateChange;
