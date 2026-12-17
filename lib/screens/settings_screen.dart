@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../models/property.dart';
 import '../providers/auth_provider.dart';
+import '../utils/gstin_validator.dart';
 
 /// Admin settings: property + GST details, room setup. Read-only for
 /// receptionists (RLS enforces admin-only writes too).
@@ -33,7 +34,14 @@ class SettingsScreen extends ConsumerWidget {
                 onTap: isAdmin ? () => _editProperty(context, ref, p) : null,
               ),
               ListTile(title: const Text('Legal name'), subtitle: Text(p.legalName)),
-              ListTile(title: const Text('GSTIN'), subtitle: Text(p.gstin)),
+              ListTile(
+                title: const Text('GSTIN'),
+                subtitle: Text(
+                  GstinValidator.isValid(p.gstin)
+                      ? '${p.gstin}  ✓ verified'
+                      : '${p.gstin}  ⚠ ${GstinValidator.describeProblem(p.gstin) ?? "invalid"}',
+                ),
+              ),
               ListTile(title: const Text('Phone'), subtitle: Text(p.phone)),
               ListTile(
                   title: const Text('State'),
@@ -100,6 +108,17 @@ class SettingsScreen extends ConsumerWidget {
     final address = TextEditingController(text: p.address);
     final phone = TextEditingController(text: p.phone);
     final gstin = TextEditingController(text: p.gstin);
+    // Live GSTIN validation: shows the exact problem (e.g. wrong check digit)
+    // and blocks saving a GSTIN that would fail e-GST validation on invoices.
+    final gstinError = ValueNotifier<String?>(null);
+    gstin.addListener(() {
+      final value = gstin.text.trim();
+      if (value.isEmpty) {
+        gstinError.value = null;
+      } else {
+        gstinError.value = GstinValidator.describeProblem(value);
+      }
+    });
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
@@ -110,15 +129,34 @@ class SettingsScreen extends ConsumerWidget {
             TextField(controller: legal, decoration: const InputDecoration(labelText: 'Legal name (on invoices)')),
             TextField(controller: address, decoration: const InputDecoration(labelText: 'Address'), maxLines: 2),
             TextField(controller: phone, decoration: const InputDecoration(labelText: 'Phone'), keyboardType: TextInputType.phone),
-            TextField(controller: gstin, decoration: const InputDecoration(labelText: 'GSTIN (15 chars)')),
+            ValueListenableBuilder<String?>(
+              valueListenable: gstinError,
+              builder: (context, err, _) => TextField(
+                controller: gstin,
+                textCapitalization: TextCapitalization.characters,
+                decoration: InputDecoration(
+                  labelText: 'GSTIN (15 chars)',
+                  errorText: err,
+                  helperText: err == null ? 'Format + check digit verified' : null,
+                  helperMaxLines: 2,
+                ),
+              ),
+            ),
           ]),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
-          ElevatedButton(onPressed: () => Navigator.pop(c, true), child: const Text('Save')),
+          ValueListenableBuilder<String?>(
+            valueListenable: gstinError,
+            builder: (context, err, _) => ElevatedButton(
+              onPressed: err == null ? () => Navigator.pop(c, true) : null,
+              child: const Text('Save'),
+            ),
+          ),
         ],
       ),
     );
+    gstinError.dispose();
     if (ok != true) return;
     final db = ref.read(dbProvider);
     try {
