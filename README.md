@@ -1,4 +1,8 @@
-# gphms — Hotel Management System
+# gphms — Golden Palace Hotel Management System
+
+<p align="center">
+  <img src="docs/icon.png" alt="gphms app icon" width="128" height="128">
+</p>
 
 Flutter app (Android / iOS / Web / Windows / macOS / Linux) for a ~32-room
 hotel, backed by **Supabase** for realtime multi-device entry.
@@ -35,10 +39,11 @@ flutter run --dart-define=SUPABASE_URL=https://xxx.supabase.co \
             --dart-define=SUPABASE_ANON_KEY=eyJ...
 ```
 
-Prebuilt APK (no dart-defines): open the app → **Connection settings** on the
-login screen → paste the Supabase **Project URL** and **anon public key**
-(Project Settings → API) → **Save connection** → then sign in with staff
-email + PIN. Saved locally on the device.
+The released APK / web / Windows builds already have the Supabase URL + anon
+key baked in. If you ever need a different project, open the app →
+**Connection settings** on the login screen → paste the Supabase **Project URL**
+and **anon public key** (Project Settings → API) → **Save connection** → then
+sign in with staff email + PIN. Saved locally on the device.
 
 Web/desktop:
 
@@ -81,6 +86,9 @@ Pages on every push, switch Pages to **Source: GitHub Actions**
 that job fails on branch-based Pages.
 
 ## Windows desktop app
+
+The Windows build ships as **`gphms.exe`** (window title *gphms — Golden
+Palace*, with the Golden Palace dome app icon).
 
 `flutter build windows` must run on Windows. Two options:
 
