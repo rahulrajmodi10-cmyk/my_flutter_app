@@ -375,13 +375,15 @@ class RoomsAdminScreen extends ConsumerWidget {
               decoration: const InputDecoration(labelText: 'Room number (e.g. 401)'),
               keyboardType: TextInputType.number,
             ),
+            const SizedBox(height: 12),
             TextField(
               controller: floorCtl,
               decoration: const InputDecoration(labelText: 'Floor'),
               keyboardType: TextInputType.number,
             ),
-            DropdownButton<String>(
-              value: catId,
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              initialValue: catId,
               isExpanded: true,
               items: cats
                   .map((k) => DropdownMenuItem(value: k.id, child: Text(k.name)))
@@ -449,11 +451,13 @@ class RoomsAdminScreen extends ConsumerWidget {
           title: const Text('Add room category'),
           content: Column(mainAxisSize: MainAxisSize.min, children: [
             TextField(controller: name, decoration: const InputDecoration(labelText: 'Name')),
+            const SizedBox(height: 12),
             TextField(
               controller: price,
               decoration: const InputDecoration(labelText: 'Base price / night (₹)'),
               keyboardType: TextInputType.number,
             ),
+            const SizedBox(height: 12),
             TextField(
               controller: gst,
               decoration: const InputDecoration(labelText: 'GST % (12 if ≤ ₹7,500, else 18)'),

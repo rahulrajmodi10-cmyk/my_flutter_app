@@ -334,15 +334,20 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         content: SingleChildScrollView(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             TextField(controller: name, decoration: const InputDecoration(labelText: 'Hotel name')),
+            const SizedBox(height: 12),
             TextField(controller: legal, decoration: const InputDecoration(labelText: 'Legal name (on invoices)')),
+            const SizedBox(height: 12),
             TextField(controller: address, decoration: const InputDecoration(labelText: 'Address'), maxLines: 2),
+            const SizedBox(height: 12),
             TextField(controller: phone, decoration: const InputDecoration(labelText: 'Phone'), keyboardType: TextInputType.phone),
+            const SizedBox(height: 12),
             TextField(
               controller: prefix,
               textCapitalization: TextCapitalization.characters,
               decoration: const InputDecoration(
                   labelText: 'Invoice prefix (e.g. INV, GP-INV)'),
             ),
+            const SizedBox(height: 12),
             ValueListenableBuilder<String?>(
               valueListenable: gstinError,
               builder: (context, err, _) => TextField(
@@ -474,6 +479,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               decoration: const InputDecoration(labelText: 'New PIN (min 6 characters)'),
               obscureText: true,
             ),
+            const SizedBox(height: 12),
             TextField(
               controller: confirm,
               decoration: const InputDecoration(labelText: 'Repeat PIN'),

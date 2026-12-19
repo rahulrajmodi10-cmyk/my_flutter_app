@@ -424,8 +424,9 @@ class _FolioScreenState extends ConsumerState<FolioScreen> {
               decoration: const InputDecoration(labelText: 'Amount (₹)'),
               keyboardType: TextInputType.number,
             ),
-            DropdownButton<String>(
-              value: method,
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              initialValue: method,
               items: const ['cash', 'card', 'upi', 'bank']
                   .map((m) => DropdownMenuItem(value: m, child: Text(m)))
                   .toList(),

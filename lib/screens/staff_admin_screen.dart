@@ -392,11 +392,13 @@ class _StaffAdminScreenState extends ConsumerState<StaffAdminScreen> {
                 controller: name,
                 decoration: const InputDecoration(labelText: 'Full name'),
               ),
+              const SizedBox(height: 12),
               TextField(
                 controller: email,
                 decoration: const InputDecoration(labelText: 'Email (sign-in ID)'),
                 keyboardType: TextInputType.emailAddress,
               ),
+              const SizedBox(height: 12),
               TextField(
                 controller: pin,
                 decoration: const InputDecoration(
@@ -406,8 +408,8 @@ class _StaffAdminScreenState extends ConsumerState<StaffAdminScreen> {
                 obscureText: true,
               ),
               const SizedBox(height: 12),
-              DropdownButton<String>(
-                value: role,
+              DropdownButtonFormField<String>(
+                initialValue: role,
                 isExpanded: true,
                 items: const [
                   DropdownMenuItem(value: 'receptionist', child: Text('Receptionist')),
@@ -494,6 +496,7 @@ class _StaffAdminScreenState extends ConsumerState<StaffAdminScreen> {
               decoration: const InputDecoration(labelText: 'New PIN (min 6 characters)'),
               obscureText: true,
             ),
+            const SizedBox(height: 12),
             TextField(
               controller: confirm,
               decoration: const InputDecoration(labelText: 'Repeat PIN'),
