@@ -17,19 +17,49 @@ class ExitGuard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return PopScope(
-      canPop: false,
       onPopInvokedWithResult: (didPop, result) async {
-        if (didPop) return;
-
-        final navigator = Navigator.of(context);
-        if (navigator.canPop()) {
-          navigator.pop();
+        if (didPop) {
+          // Pop already completed. If we're now on a root page, ask to quit.
+          final location = GoRouterState.of(context).matchedLocation;
+          if (location == '/dashboard' || location == '/login') {
+            final shouldExit = await showDialog<bool>(
+              context: context,
+              builder: (c) => AlertDialog(
+                title: const Text('Exit gphms?'),
+                content: const Text('Do you want to quit the app?'),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(c, false),
+                    child: const Text('No, stay'),
+                  ),
+                  ElevatedButton(
+                    onPressed: () => Navigator.pop(c, true),
+                    child: const Text('Yes, quit'),
+                  ),
+                ],
+              ),
+            );
+            if (shouldExit == true) {
+              if (kIsWeb) {
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('Close the browser tab to exit gphms.'),
+                    ),
+                  );
+                }
+              } else {
+                SystemNavigator.pop();
+              }
+            }
+          }
           return;
         }
 
-        // Most screens are reached with context.go() (single-entry stack),
-        // so canPop() is false even on sub-pages. Back there must return
-        // to the dashboard — only offer to quit from a root page.
+        // Pop was suppressed — most screens are reached with context.go()
+        // (single-entry stack), so canPop() is false even on sub-pages.
+        // Back there must return to the dashboard — only offer to quit from
+        // a root page.
         final location = GoRouterState.of(context).matchedLocation;
         if (location != '/dashboard' && location != '/login') {
           context.go('/dashboard');
