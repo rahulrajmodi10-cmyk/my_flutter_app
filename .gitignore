@@ -49,3 +49,6 @@ app.*.map.json
 
 # Android build output
 android/build/
+
+# Local release bundle (downloaded CI artifacts)
+/dist/
