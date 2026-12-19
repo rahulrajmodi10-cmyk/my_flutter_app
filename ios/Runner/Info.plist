@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>My Flutter App</string>
+	<string>gphms</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -15,7 +15,7 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>my_flutter_app</string>
+	<string>gphms</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -26,6 +26,13 @@
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<!-- ID scan (ML Kit OCR) uses the camera; guest photos use the gallery. -->
+	<key>NSCameraUsageDescription</key>
+	<string>gphms uses the camera to scan guest ID documents (Aadhaar, PAN, Voter, Passport, Driving Licence) for check-in verification.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>gphms uses your photo library to attach a guest photo and scanned ID documents to a booking.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>gphms saves generated GST invoices and receipts to your photo library when you choose to export them.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

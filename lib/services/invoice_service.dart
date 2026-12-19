@@ -20,15 +20,16 @@ class InvoiceService {
   GstInvoice build({
     required String number,
     required String fy,
-    required DateTime issuedAt,
     required List<Charge> charges,
     required bool intraState,
+    DateTime? issuedAt,
   }) {
     if (charges.isEmpty) {
       throw ArgumentError('Cannot build a GST invoice with no charges');
     }
     // Group by (sac, rate) first and round tax once per group, so the printed
-    // line tax always equals the group's taxable x rate.
+    // line tax always equals the group's taxable x rate (per-charge rounding
+    // made grouped lines disagree by a paise).
     final groups = <String, InvoiceLine>{};
     for (final c in charges) {
       final key = '${c.sacCode}|${c.gstRate}';
@@ -54,14 +55,15 @@ class InvoiceService {
         .toList();
     final taxable = _roundHalfUp(lines.fold<double>(0, (s, l) => s + l.taxable));
     final tax = _roundHalfUp(lines.fold<double>(0, (s, l) => s + l.tax));
-    // CGST + SGST must sum to the tax total exactly: round CGST, derive SGST.
+    // CGST + SGST must sum to the tax total exactly: round CGST, derive SGST
+    // (rounding both halves independently could drift a paise from the total).
     final cgst = intraState ? _roundHalfUp(tax / 2) : 0.0;
     final sgst = intraState ? _roundHalfUp(tax - cgst) : 0.0;
     final igst = intraState ? 0.0 : tax;
     return GstInvoice(
       number: number,
       fy: fy,
-      issuedAt: issuedAt,
+      issuedAt: issuedAt ?? DateTime.now(),
       taxable: taxable,
       cgst: cgst,
       sgst: sgst,
@@ -72,20 +74,29 @@ class InvoiceService {
   }
 
   /// Total GST on [charges], computed exactly as [build] does (per-group
-  /// rounding). Used for the folio balance so it matches the invoice total.
+  /// rounding). Used for folio/report balances so they match invoice totals.
   static double taxFor(List<Charge> charges) {
     if (charges.isEmpty) return 0;
     final inv = InvoiceService().build(
       number: '',
       fy: '',
-      issuedAt: DateTime(2000),
       charges: charges,
       intraState: true,
+      issuedAt: DateTime(2000),
     );
     return inv.cgst + inv.sgst;
   }
 
   static double _roundHalfUp(double v) => (v * 100).round() / 100;
+
+  /// GST rate without false precision: 12 -> '12', 12.5 -> '12.5'.
+  static String _formatRate(double rate) {
+    if (rate == rate.roundToDouble()) return rate.toStringAsFixed(0);
+    return rate
+        .toStringAsFixed(2)
+        .replaceAll(RegExp(r'0+$'), '')
+        .replaceAll(RegExp(r'\.$'), '');
+  }
 
   /// Indian financial year for a date: Apr–Mar, e.g. '2026-27'.
   static String fyOf(DateTime d) {
@@ -93,57 +104,91 @@ class InvoiceService {
     return '$y-${(y + 1).toString().substring(2)}';
   }
 
-  /// Indian-system number to words, e.g. 123456.50 ->
-  /// "One lakh twenty-three thousand four hundred fifty-six rupees and fifty paise only".
+  /// Amount in words, Indian numbering system (lakh / crore), as required on
+  /// a GST invoice. E.g. 1234.50 -> "One Thousand Two Hundred Thirty Four
+  /// Rupees and Fifty Paise Only".
   static String amountInWords(double amount) {
-    final totalPaise = (amount * 100).round();
-    if (totalPaise == 0) return 'Zero rupees only';
-    final rupees = totalPaise ~/ 100;
-    final paise = totalPaise % 100;
-    final rupeesWords = rupees == 0 ? 'Zero' : _inWords(rupees);
-    final text = StringBuffer(
-        '$rupeesWords ${rupees == 1 ? 'rupee' : 'rupees'}');
-    if (paise > 0) text.write(' and ${_inWords(paise)} paise');
-    text.write(' only');
-    final s = text.toString();
-    return s[0].toUpperCase() + s.substring(1);
+    final negative = amount < 0;
+    final abs = amount.abs();
+
+    var rupees = abs.floor();
+    var paise = ((abs - rupees) * 100).round();
+    // Rounding can push the paise over 99 (e.g. 10.999 -> 100 paise).
+    if (paise >= 100) {
+      rupees += 1;
+      paise -= 100;
+    }
+
+    if (rupees == 0 && paise == 0) {
+      return negative ? 'Minus Zero Rupees Only' : 'Zero Rupees Only';
+    }
+
+    final parts = <String>[];
+    if (rupees > 0) {
+      parts.add('${_rupeesInWords(rupees)} ${rupees == 1 ? 'Rupee' : 'Rupees'}');
+    }
+    if (paise > 0) {
+      parts.add('${_underHundred(paise)} ${paise == 1 ? 'Paise' : 'Paise'}');
+    }
+
+    final result = '${parts.join(' and ')} Only';
+    return negative ? 'Minus $result' : result;
   }
 
-  static String _inWords(int n) {
-    const ones = [
-      '', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight',
-      'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen',
-      'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen',
-    ];
-    const tens = [
-      '', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy',
-      'Eighty', 'Ninety',
-    ];
-    String twoDigits(int x) {
-      if (x < 20) return ones[x];
-      final t = tens[x ~/ 10];
-      return x % 10 == 0 ? t : '$t-${ones[x % 10]}';
-    }
+  static const _ones = [
+    '', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight',
+    'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen',
+    'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen',
+  ];
 
-    String segment(String value, String rest) =>
-        rest.isEmpty ? value : '$value $rest';
-    if (n < 100) return twoDigits(n);
-    if (n < 1000) {
-      return segment('${ones[n ~/ 100]} hundred', n % 100 == 0 ? '' : _inWords(n % 100));
-    }
-    if (n < 100000) {
-      return segment('${_inWords(n ~/ 1000)} thousand', n % 1000 == 0 ? '' : _inWords(n % 1000));
-    }
-    if (n < 10000000) {
-      return segment('${_inWords(n ~/ 100000)} lakh', n % 100000 == 0 ? '' : _inWords(n % 100000));
-    }
-    return segment('${_inWords(n ~/ 10000000)} crore', n % 10000000 == 0 ? '' : _inWords(n % 10000000));
+  static const _tens = [
+    '', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy',
+    'Eighty', 'Ninety',
+  ];
+
+  /// 0..99
+  static String _underHundred(int n) {
+    if (n < 20) return _ones[n];
+    final t = _tens[n ~/ 10];
+    final o = _ones[n % 10];
+    return o.isEmpty ? t : '$t $o';
   }
 
-  /// GST rate without false precision: 12 -> '12', 12.5 -> '12.5', 12.50 -> '12.5'.
-  static String _formatRate(double rate) {
-    if (rate == rate.roundToDouble()) return rate.toStringAsFixed(0);
-    return rate.toStringAsFixed(2).replaceAll(RegExp(r'0+$'), '').replaceAll(RegExp(r'\.$'), '');
+  /// 0..999
+  static String _underThousand(int n) {
+    final hundreds = n ~/ 100;
+    final rest = n % 100;
+    final parts = <String>[];
+    if (hundreds > 0) parts.add('${_underHundred(hundreds)} Hundred');
+    if (rest > 0) parts.add(_underHundred(rest));
+    return parts.join(' ');
+  }
+
+  /// A small count (the crore / lakh / thousand multiplier) as words.
+  static String _count(int n) {
+    if (n < 20) return _ones[n];
+    if (n < 100) return _underHundred(n);
+    if (n < 1000) return _underThousand(n);
+    // Beyond a thousand crores — fall back to digits (never seen on a hotel
+    // invoice, but the code must not crash).
+    return n.toString();
+  }
+
+  /// Indian grouping: crore, lakh, thousand, hundred.
+  static String _rupeesInWords(int n) {
+    if (n == 0) return 'Zero';
+
+    final crore = n ~/ 10000000;
+    final lakh = (n % 10000000) ~/ 100000;
+    final thousand = (n % 100000) ~/ 1000;
+    final hundred = n % 1000;
+
+    final parts = <String>[];
+    if (crore > 0) parts.add('${_count(crore)} Crore');
+    if (lakh > 0) parts.add('${_count(lakh)} Lakh');
+    if (thousand > 0) parts.add('${_count(thousand)} Thousand');
+    if (hundred > 0) parts.add(_underThousand(hundred));
+    return parts.join(' ');
   }
 
   /// Render a GST invoice PDF (bytes). Includes seller/buyer GSTIN, SAC,

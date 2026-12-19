@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 
 /// Result of parsing a scanned ID card.
@@ -8,30 +10,60 @@ class ParsedId {
   final String? name;
   final String? dob; // dd/mm/yyyy as printed
 
+  /// Local path of the captured image. Used to upload the ID photo to the
+  /// private `id-docs` bucket. Not persisted in the database itself.
+  final String? imagePath;
+
   const ParsedId({
     required this.type,
     required this.number,
     required this.masked,
     this.name,
     this.dob,
+    this.imagePath,
   });
 }
 
 /// On-device OCR + regex parsing of Indian ID cards.
 /// Aadhaar numbers are masked (last 4 digits only) before storage.
+///
+/// ML Kit runs on Android/iOS only — on web and desktop the recognizer is
+/// never created and [ocrImage] throws a clear error instead of a
+/// MissingPluginException.
 class IdScanService {
-  final TextRecognizer _recognizer = TextRecognizer();
+  TextRecognizer? _recognizer;
+
+  /// True only on the platforms where the ML Kit text recognizer is
+  /// available (Android and iOS).
+  bool get isSupported {
+    if (kIsWeb) return false;
+    return defaultTargetPlatform == TargetPlatform.android ||
+        defaultTargetPlatform == TargetPlatform.iOS;
+  }
 
   Future<String> ocrImage(String imagePath) async {
+    if (!isSupported) {
+      throw UnsupportedError(
+        'On-device OCR is only available on Android and iOS — enter the ID manually.',
+      );
+    }
+    final recognizer = _recognizer ??= TextRecognizer();
     final input = InputImage.fromFilePath(imagePath);
-    final result = await _recognizer.processImage(input);
+    final result = await recognizer.processImage(input);
     return result.text;
   }
 
-  Future<void> dispose() => _recognizer.close();
+  Future<void> dispose() {
+    final recognizer = _recognizer;
+    _recognizer = null;
+    return recognizer?.close() ?? Future<void>.value();
+  }
 
   /// Parse raw OCR text into a [ParsedId]. Returns null if no known ID found.
-  ParsedId? parse(String text) {
+  ///
+  /// [imagePath] is the local path of the captured image; it is carried
+  /// through so the caller can upload the ID photo to the private bucket.
+  ParsedId? parse(String text, {String? imagePath}) {
     final flat = text.replaceAll(RegExp(r'\s+'), ' ');
 
     // PAN: ABCDE1234F
@@ -42,8 +74,9 @@ class IdScanService {
         number: pan.group(0)!,
         masked: mask(pan.group(0)!),
         // _guessName splits on newlines — pass the original multi-line text,
-        // not the flattened single line (which would never match per-line).
+        // not the flattened single line (which essentially never matches).
         name: _guessName(text, exclude: pan.group(0)!),
+        imagePath: imagePath,
       );
     }
 
@@ -57,6 +90,7 @@ class IdScanService {
         masked: 'XXXX XXXX ${digits.substring(8)}',
         name: _guessName(text),
         dob: _match(r'\b\d{2}/\d{2}/\d{4}\b', flat),
+        imagePath: imagePath,
       );
     }
 
@@ -67,6 +101,7 @@ class IdScanService {
         type: 'voter',
         number: voter.group(0)!,
         masked: mask(voter.group(0)!),
+        imagePath: imagePath,
       );
     }
 
@@ -77,6 +112,7 @@ class IdScanService {
         type: 'passport',
         number: passport.group(0)!,
         masked: mask(passport.group(0)!),
+        imagePath: imagePath,
       );
     }
 
@@ -84,7 +120,8 @@ class IdScanService {
     final dl = RegExp(r'\b[A-Z]{2}\d{2} ?\d{11}\b').firstMatch(flat);
     if (dl != null) {
       final v = dl.group(0)!.replaceAll(' ', '');
-      return ParsedId(type: 'dl', number: v, masked: mask(v));
+      return ParsedId(
+          type: 'dl', number: v, masked: mask(v), imagePath: imagePath);
     }
 
     return null;

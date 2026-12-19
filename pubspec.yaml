@@ -19,7 +19,6 @@ dependencies:
   # ID scanning (on-device OCR) + photos
   google_mlkit_text_recognition: ^0.15.0
   image_picker: ^1.2.0
-  camera: ^0.11.2
   # GST invoice PDF + QR + sharing
   pdf: ^3.11.3
   printing: ^5.14.2
@@ -27,7 +26,8 @@ dependencies:
   # Utils
   intl: ^0.20.2
   path_provider: ^2.1.5
-  uuid: ^4.5.1
+  shared_preferences: ^2.3.0
+  http: ^1.7.0
   material_ui: ^1.13.0
 
 dev_dependencies:

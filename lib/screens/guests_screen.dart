@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../providers/auth_provider.dart';
+import '../widgets/private_image.dart';
 
 class GuestsScreen extends ConsumerWidget {
   const GuestsScreen({super.key});
@@ -24,10 +26,20 @@ class GuestsScreen extends ConsumerWidget {
             itemBuilder: (c, i) {
               final g = rows[i];
               return ListTile(
-                leading: const CircleAvatar(child: Icon(Icons.person)),
+                leading: PrivateImage(
+                  bucket: 'guest-photos',
+                  path: g['photo_url'] as String?,
+                  size: 40,
+                  fallback: const CircleAvatar(
+                    radius: 20,
+                    child: Icon(Icons.person),
+                  ),
+                ),
                 title: Text(g['name'] as String),
                 subtitle: Text(
                     '${g['phone']}${g['id_type'] != null ? '  |  ${g['id_type']} ${g['id_number_masked'] ?? ''}' : ''}'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => context.push('/guests/${g['id']}'),
               );
             },
           );

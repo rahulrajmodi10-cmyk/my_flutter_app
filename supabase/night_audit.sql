@@ -74,24 +74,24 @@ begin
 end;
 $$;
 
--- Schedule: every day at 01:00 server time, post last night's room charges.
--- Registered only when the pg_cron extension is present (enabling it is a
--- dashboard step: Database -> Extensions -> pg_cron); otherwise a notice is
--- raised and the function above still works when run manually.
--- Re-running replaces the job of the same name (idempotent).
+-- Schedule: every day at 01:05 server time, post last night's room charges.
+-- The DO block installs the job only when pg_cron is enabled, and is safe to
+-- re-run (it replaces an existing job with the same name).
 do $$
 begin
   if exists (select 1 from pg_extension where extname = 'pg_cron') then
+    if exists (select 1 from cron.job where jobname = 'nightly-room-charges') then
+      perform cron.unschedule('nightly-room-charges');
+    end if;
     perform cron.schedule(
       'nightly-room-charges',
-      '0 1 * * *',
+      '5 1 * * *',
       $$select post_nightly_room_charges(current_date)$$
     );
+    raise notice 'nightly-room-charges scheduled at 01:05';
   else
-    raise notice 'pg_cron not enabled: nightly schedule skipped. Enable Database -> Extensions -> pg_cron, then re-run this file.';
+    raise notice 'pg_cron not enabled — run the night audit from Settings -> Night audit';
   end if;
-exception when others then
-  raise notice 'nightly schedule not registered (%). The function still works manually.', sqlerrm;
 end $$;
 
 -- Manual run / backfill, e.g. for yesterday:

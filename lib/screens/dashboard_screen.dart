@@ -1,4 +1,6 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -13,8 +15,37 @@ class DashboardScreen extends ConsumerWidget {
     final board = ref.watch(roomBoardProvider);
     final bookings = ref.watch(activeBookingsProvider);
     final staff = ref.watch(staffProvider);
+    final guestCount = ref.watch(guestCountProvider);
+    final inHouse = ref.watch(inHouseCountProvider);
 
-    return Scaffold(
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) async {
+        if (didPop) return;
+        final exit = await showDialog<bool>(
+          context: context,
+          builder: (c) => AlertDialog(
+            title: const Text('Exit gphms?'),
+            content: const Text('Do you want to quit the app?'),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('No, stay')),
+              ElevatedButton(onPressed: () => Navigator.pop(c, true), child: const Text('Yes, quit')),
+            ],
+          ),
+        );
+        if (exit == true) {
+          if (kIsWeb) {
+            if (context.mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Close the browser tab to exit gphms.')),
+              );
+            }
+          } else {
+            SystemNavigator.pop();
+          }
+        }
+      },
+      child: Scaffold(
       appBar: AppBar(
         title: const Text('gphms — Dashboard'),
         actions: [
@@ -41,12 +72,14 @@ class DashboardScreen extends ConsumerWidget {
           final today = DateTime.now();
           // Loading/error must not masquerade as "0 arrivals".
           final todaysIn = bookings.when(
-            data: (list) => '${list.where((b) => b.checkIn.year == today.year && b.checkIn.month == today.month && b.checkIn.day == today.day).length}',
+            data: (list) =>
+                '${list.where((b) => b.checkIn.year == today.year && b.checkIn.month == today.month && b.checkIn.day == today.day).length}',
             loading: () => '…',
             error: (_, _) => '!',
           );
           return GridView.count(
             crossAxisCount: 4,
+            childAspectRatio: 0.78,
             padding: const EdgeInsets.all(16),
             children: [
               _StatCard('Rooms', '${rooms.length}', Icons.hotel, onTap: () => context.go('/rooms')),
@@ -54,7 +87,18 @@ class DashboardScreen extends ConsumerWidget {
               _StatCard('Occupancy', '${rooms.isEmpty ? 0 : (occupied / rooms.length * 100).toStringAsFixed(0)}%', Icons.pie_chart),
               _StatCard("Today's arrivals", '$todaysIn', Icons.flight_land),
               _StatCard('New booking', '+', Icons.add_box, onTap: () => context.push('/bookings/new')),
-              _StatCard('Guests', '›', Icons.people, onTap: () => context.go('/guests')),
+              _StatCard(
+                'Guests',
+                guestCount.asData?.value.toString() ?? '—',
+                Icons.people,
+                onTap: () => context.go('/guests'),
+              ),
+              _StatCard(
+                'In house',
+                inHouse.asData?.value.toString() ?? '—',
+                Icons.hotel_class,
+                onTap: () => context.go('/rooms'),
+              ),
               _StatCard('Payments', '›', Icons.payments, onTap: () => context.go('/payments')),
               _StatCard('Reports', '📊', Icons.bar_chart, onTap: () => context.go('/reports')),
             ],
@@ -71,6 +115,7 @@ class DashboardScreen extends ConsumerWidget {
         loading: () => null,
         error: (_, _) => null,
       ),
+      ),
     );
   }
 }
@@ -85,11 +130,16 @@ class _StatCard extends StatelessWidget {
   Widget build(BuildContext context) => Card(
         child: InkWell(
           onTap: onTap,
-          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-            Icon(icon, size: 32),
-            Text(value, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
-            Text(label),
-          ]),
+          child: Center(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Icon(icon, size: 32),
+                Text(value, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+                Text(label),
+              ]),
+            ),
+          ),
         ),
       );
 }

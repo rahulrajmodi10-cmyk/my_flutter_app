@@ -1,35 +1,56 @@
-# gphms — Hotel Management System
+# gphms — Golden Palace Hotel Management System
+
+<p align="center">
+  <img src="docs/icon.png" alt="gphms app icon" width="128" height="128">
+</p>
 
 Flutter app (Android / iOS / Web / Windows / macOS / Linux) for a ~32-room
 hotel, backed by **Supabase** for realtime multi-device entry.
 
 ## Features
 
-- Live room board (32 rooms), synced in realtime across devices
+- Live room board (32 rooms), synced in realtime across devices (automatic REST polling fallback if websockets are blocked)
 - Bookings, check-in / check-out, room status (available / occupied / cleaning / maintenance / blocked)
+- Floor-wise room management (add/delete rooms, per-room rate override, add categories) in Settings → Rooms & categories
 - Folios with extras (food, laundry, minibar, parking…), payments & receipts
-- **GST-compliant invoices**: GSTIN, SAC codes, CGST+SGST (intra-state) or IGST (inter-state), QR, PDF
+- **GST-compliant invoices**: GSTIN, SAC codes, CGST+SGST (intra-state) or IGST (inter-state), amount in words (Indian lakh/crore), QR, PDF — printed/downloaded and stored in the private `invoices` bucket
 - **ID scan** (Aadhaar / PAN / Voter / Passport / DL) with on-device OCR; Aadhaar stored masked (last 4 digits)
-- Customer photo capture at check-in
+- Customer photo capture at check-in; guest profile shows the photo and the scanned ID via short-lived signed URLs
 - Staff roles (admin / receptionist) with PIN login, audit log, RLS
+- **Staff admin** (Settings → Staff accounts): add staff, change roles, send PIN reset, remove access; change your own PIN. The last admin can never be demoted or removed.
+- **Night audit** (Settings → Night audit) posts one room charge per night stayed; idempotent, and can also be scheduled with pg_cron
+- **Reports**: arrivals / departures / in-house, housekeeping board, occupancy, day & month revenue by payment method, outstanding balances, booking sources
+- Exit confirmation dialog, remember-me email on the login screen
 
 ## Setup
 
 1. Create a Supabase project, then run, in order: [`supabase/schema.sql`](supabase/schema.sql),
    [`supabase/seed_rooms.sql`](supabase/seed_rooms.sql) (32 rooms, 3 floors,
    4 categories, billable extras), and [`supabase/night_audit.sql`](supabase/night_audit.sql)
-   (auto-posts room charges nightly via pg_cron — enable the extension first, then
-   uncomment the `cron.schedule` line).
+   (auto-posts room charges nightly via pg_cron — enable the extension first).
    Create private storage buckets: `id-docs`, `guest-photos`, `invoices`.
 2. Create staff accounts in Supabase Auth (email + PIN as password) and insert
    rows into `staff` with the same `id` and a role.
-3. Run the app:
+3. Run the optional hardening scripts in the Supabase SQL editor:
+   - [`supabase/gstin_check.sql`](supabase/gstin_check.sql) — database-level GSTIN
+     check-digit constraint (the app also validates client-side).
+   - [`supabase/security_fixes.sql`](supabase/security_fixes.sql) — room DELETE
+     policy, locks down `invoice_series`, protects the last admin, makes
+     receipt numbers atomic and unique, unique category/extra names, and
+     installs the night-audit cron job.
+4. Run the app:
 
 ```sh
 flutter pub get
 flutter run --dart-define=SUPABASE_URL=https://xxx.supabase.co \
             --dart-define=SUPABASE_ANON_KEY=eyJ...
 ```
+
+The released APK / web / Windows builds already have the Supabase URL + anon
+key baked in. If you ever need a different project, open the app →
+**Connection settings** on the login screen → paste the Supabase **Project URL**
+and **anon public key** (Project Settings → API) → **Save connection** → then
+sign in with staff email + PIN. Saved locally on the device.
 
 Web/desktop:
 
@@ -46,6 +67,46 @@ flutter run -d windows --dart-define=...   # or macos / linux
 - On arm64-only devices (e.g. Android/Termux): verified working via **box64**
   shims around the x86_64 SDK/NDK binaries — `flutter build apk --debug` produced
   `app-debug.apk` on-device. See `docs/LOCAL_BUILD_NOTES.md` for the recipe.
+
+## Web app (GitHub Pages)
+
+The web build is published at:
+
+**https://rahulrajmodi10-cmyk.github.io/my_flutter_app/**
+
+Sign in with your staff email + PIN — the same Supabase project as the app.
+
+To publish a new version:
+
+```sh
+bash docs/deploy_pages.sh   # needs SUPABASE_URL + SUPABASE_ANON_KEY exported
+```
+
+The script builds the web release (with `--base-href=/my_flutter_app/`), pushes it
+to the `gh-pages` branch and enables Pages for the repo. CI can do the same
+automatically — see the `pages` job in `docs/ci-workflow.yml`.
+
+GitHub Pages is served from the `gh-pages` branch (already live). The simplest
+update flow is `docs/deploy_pages.sh` above. If you would rather have CI deploy
+Pages on every push, switch Pages to **Source: GitHub Actions**
+(Settings → Pages) and add the `pages` job from `docs/ci-workflow.yml` — otherwise
+that job fails on branch-based Pages.
+
+## Windows desktop app
+
+The Windows build ships as **`gphms.exe`** (window title *gphms — Golden
+Palace*, with the Golden Palace dome app icon).
+
+`flutter build windows` must run on Windows. Two options:
+
+1. **GitHub Actions** — copy `docs/ci-workflow.yml` to `.github/workflows/build.yml`
+   (the `workflow` scope is needed for pushes, so do it in the web UI:
+   *Add file → Create new file* → paste → *Commit new file*), delete
+   `.github/workflows/swift.yml` (leftover template), then add repo secrets
+   `SUPABASE_URL` and `SUPABASE_ANON_KEY` (*Settings → Secrets and variables →
+   Actions*). The `windows` job produces `gphms-windows.zip` (`gphms.exe`) as an
+   artifact on every push.
+2. **On any Windows PC**: `flutter build windows --release --dart-define=SUPABASE_URL=... --dart-define=SUPABASE_ANON_KEY=...`
 
 ## Docs
 

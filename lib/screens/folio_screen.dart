@@ -1,4 +1,7 @@
+import 'dart:typed_data';
+
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
@@ -9,6 +12,7 @@ import '../models/guest.dart';
 import '../providers/auth_provider.dart';
 import '../providers/rooms_provider.dart';
 import '../services/invoice_service.dart';
+import '../utils/share_pdf.dart';
 
 /// Folio for one stay: charges (room + extras) incl. GST, payments, invoice.
 ///
@@ -135,19 +139,15 @@ class _FolioScreenState extends ConsumerState<FolioScreen> {
         trailing: Text(value, style: TextStyle(fontWeight: bold ? FontWeight.bold : null)),
       );
 
-  /// Runs [action] with a busy guard (no double-taps) and user feedback on
-  /// failure, so DB errors never vanish as unhandled async errors.
+  /// Runs [action] with a busy guard (no double-taps / double-posts) and user
+  /// feedback on failure, so DB errors never vanish as unhandled async errors.
   Future<void> _guarded(Future<void> Function() action) async {
     if (_busy) return;
     setState(() => _busy = true);
     try {
       await action();
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed: $e')),
-        );
-      }
+      _snack('Failed: $e');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -301,26 +301,32 @@ class _FolioScreenState extends ConsumerState<FolioScreen> {
         return;
       }
 
-      final folioRow = await db.client
+      final property = await db.property();
+      final fy = InvoiceService.fyOf(DateTime.now());
+      final service = InvoiceService();
+
+      // Fetch everything first; the number is allocated only by the atomic
+      // issuance RPC below, so a failure here burns no GST series number and
+      // a folio can never get two invoices.
+      final folio = await db.client
           .from('folio')
-          .select()
+          .select('booking_id, status')
           .eq('id', folioId)
           .single();
-      if (folioRow['status'] == 'closed') {
+      if (folio['status'] == 'closed') {
         _snack('Folio is closed — cannot issue an invoice');
         return;
       }
       final bookingRow = await db.client
           .from('booking')
           .select()
-          .eq('id', folioRow['booking_id'])
+          .eq('id', folio['booking_id'])
           .single();
       final guestRow = await db.client
           .from('guest')
           .select()
           .eq('id', bookingRow['guest_id'])
           .single();
-      final property = await db.property();
 
       var stateCode = ((guestRow['state_code'] as String?) ?? '').trim();
       if (stateCode.isEmpty) {
@@ -336,18 +342,13 @@ class _FolioScreenState extends ConsumerState<FolioScreen> {
         guestRow['state_code'] = stateCode;
       }
       final intraState = stateCode == property.stateCode;
-      final fy = InvoiceService.fyOf(DateTime.now());
-      final service = InvoiceService();
 
-      // Totals first, then the atomic issuance RPC (allocates the number and
-      // inserts in one transaction — a later failure can't burn a number or
-      // create a second invoice for this folio).
       final totals = service.build(
         number: '',
         fy: fy,
-        issuedAt: DateTime.now(),
         charges: chargeList,
         intraState: intraState,
+        issuedAt: DateTime.now(),
       );
       final issued = await db.issueInvoice(
         folioId: folioId,
@@ -360,29 +361,58 @@ class _FolioScreenState extends ConsumerState<FolioScreen> {
         total: totals.total,
       );
       final number = issued['number'] as String;
+      ref.invalidate(_invoiceProvider(folioId));
 
-      // PDF (prints the number, so it is built after issuance), upload, attach.
+      // PDF (prints the number, so it is built after issuance), upload to the
+      // private `invoices` bucket (optional), attach, then offer it for
+      // print/share. A PDF failure leaves a valid invoice without a file —
+      // it can be regenerated from the stored row.
       final invoice = service.build(
         number: number,
         fy: fy,
-        issuedAt: DateTime.parse(issued['issued_at'] as String),
         charges: chargeList,
         intraState: intraState,
+        issuedAt: DateTime.parse(issued['issued_at'] as String),
       );
-      final bytes = await service.buildPdf(
-        property: property,
-        guest: Guest.fromJson(guestRow),
-        booking: Booking.fromJson(bookingRow),
-        invoice: invoice,
-      );
-      final path = 'folio-$folioId/$number.pdf';
-      await db.uploadPrivate('invoices', path, bytes);
-      await db.attachInvoicePdf(issued['id'] as String, path);
-      ref.invalidate(_invoiceProvider(folioId));
+      Uint8List bytes;
+      try {
+        bytes = await service.buildPdf(
+          property: property,
+          guest: Guest.fromJson(guestRow),
+          booking: Booking.fromJson(bookingRow),
+          invoice: invoice,
+        );
+        try {
+          final path = await db.uploadPrivate('invoices', '$number.pdf', bytes);
+          await db.attachInvoicePdf(issued['id'] as String, path);
+        } catch (_) {
+          // Storage is optional — the invoice is still valid without the file.
+        }
+      } catch (e) {
+        _snack('Invoice $number issued, but PDF generation failed: $e');
+        return;
+      }
 
-      if (!mounted) return;
-      _snack('GST invoice $number issued — ₹${invoice.total.toStringAsFixed(2)}');
-      await Printing.sharePdf(bytes: bytes, filename: '$number.pdf');
+      // Offer the PDF: print / download (all platforms) and the native share
+      // sheet (WhatsApp, email, …) where available.
+      if (kIsWeb) {
+        await Printing.sharePdf(bytes: bytes, filename: '$number.pdf');
+      } else {
+        await Printing.layoutPdf(
+          onLayout: (_) async => bytes,
+          name: 'GST invoice $number',
+        );
+        try {
+          await sharePdf(
+            bytes,
+            '$number.pdf',
+            text: 'GST invoice $number — total ₹${invoice.total.toStringAsFixed(2)}',
+          );
+        } catch (_) {
+          // Sharing is a convenience — the PDF was already printed.
+        }
+      }
+      _snack('GST invoice $number issued — total ₹${invoice.total.toStringAsFixed(2)}');
     });
   }
 
@@ -402,12 +432,12 @@ class _FolioScreenState extends ConsumerState<FolioScreen> {
         return;
       }
 
-      final folioRow = await db.client
+      final folio = await db.client
           .from('folio')
           .select('booking_id, status')
           .eq('id', folioId)
           .single();
-      if (folioRow['status'] == 'closed') {
+      if (folio['status'] == 'closed') {
         _snack('Folio already closed');
         return;
       }
@@ -428,7 +458,7 @@ class _FolioScreenState extends ConsumerState<FolioScreen> {
       );
       if (confirm != true || !mounted) return;
 
-      final bookingId = folioRow['booking_id'] as String;
+      final bookingId = folio['booking_id'] as String;
       final roomRow = await db.client
           .from('booking')
           .select('room_id')
@@ -445,10 +475,10 @@ class _FolioScreenState extends ConsumerState<FolioScreen> {
   }
 }
 
-final _chargesProvider = StreamProvider.family(
-    (ref, String folioId) => ref.watch(dbProvider).chargesStream(folioId));
-final _paymentsProvider = StreamProvider.family(
-    (ref, String folioId) => ref.watch(dbProvider).paymentsStream(folioId));
+final _chargesProvider =
+    StreamProvider.family((ref, String folioId) => ref.watch(dbProvider).chargesStream(folioId));
+final _paymentsProvider =
+    StreamProvider.family((ref, String folioId) => ref.watch(dbProvider).paymentsStream(folioId));
 final _folioProvider = FutureProvider.family((ref, String folioId) async {
   final db = ref.watch(dbProvider);
   return db.client.from('folio').select().eq('id', folioId).maybeSingle();

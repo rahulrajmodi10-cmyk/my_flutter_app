@@ -1,12 +1,68 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../config/supabase_config.dart';
+import 'invoice_service.dart';
 import '../models/booking.dart';
 import '../models/guest.dart';
 import '../models/property.dart';
 import '../models/room.dart';
 import '../models/staff.dart';
+
+/// Wrap a realtime stream: if the websocket fails (e.g. blocked network /
+/// proxy / no Supabase realtime on the project), fall back to polling REST
+/// every [pollInterval] instead of surfacing an error to the UI.
+Stream<List<T>> _realtimeOrPoll<T>({
+  required Stream<List<T>> realtime,
+  required Future<List<T>> Function() fetch,
+  Duration pollInterval = const Duration(seconds: 15),
+}) {
+  late final StreamController<List<T>> controller;
+  StreamSubscription<List<T>>? sub;
+  Timer? timer;
+  var fellBack = false;
+
+  Future<void> poll() async {
+    try {
+      controller.add(await fetch());
+    } catch (e, st) {
+      controller.addError(e, st);
+    }
+  }
+
+  void startPolling() {
+    if (fellBack) return;
+    fellBack = true;
+    poll();
+    timer = Timer.periodic(pollInterval, (_) => poll());
+  }
+
+  controller = StreamController<List<T>>(
+    onListen: () {
+      sub = realtime.listen(
+        (data) {
+          if (fellBack) {
+            fellBack = false;
+            timer?.cancel();
+            timer = null;
+          }
+          controller.add(data);
+        },
+        onError: (_) => startPolling(),
+        onDone: startPolling,
+      );
+    },
+    onCancel: () async {
+      await sub?.cancel();
+      timer?.cancel();
+    },
+  );
+  return controller.stream;
+}
 
 /// Thin wrapper over the Supabase client: queries, RPCs, realtime streams.
 class DbService {
@@ -61,11 +117,16 @@ class DbService {
     return Property.fromJson(row);
   }
 
-  Stream<List<Room>> roomsStream() => _client
-      .from('room')
-      .stream(primaryKey: ['id'])
-      .order('number')
-      .map((rows) => rows.map(Room.fromJson).toList());
+  Stream<List<Room>> roomsStream() => _realtimeOrPoll(
+        realtime: _client
+            .from('room')
+            .stream(primaryKey: ['id'])
+            .order('number')
+            .map((rows) => rows.map(Room.fromJson).toList()),
+        fetch: () async => (await _client.from('room').select().order('number'))
+            .map(Room.fromJson)
+            .toList(),
+      );
 
   Future<List<RoomCategory>> roomCategories() async {
     final rows = await _client.from('room_category').select().order('base_price');
@@ -77,32 +138,33 @@ class DbService {
     return rows.map(ExtraItem.fromJson).toList();
   }
 
-  /// Realtime catalog streams (room_category / extra_item are in the
-  /// supabase_realtime publication), so additions on other devices appear
-  /// without an app restart.
-  Stream<List<RoomCategory>> roomCategoriesStream() => _client
-      .from('room_category')
-      .stream(primaryKey: ['id'])
-      .order('base_price')
-      .map((rows) => rows.map(RoomCategory.fromJson).toList());
+  /// Realtime catalog streams (with the same polling fallback as rooms), so
+  /// categories/extras added on another device appear without a restart.
+  Stream<List<RoomCategory>> roomCategoriesStream() => _realtimeOrPoll(
+        realtime: _client
+            .from('room_category')
+            .stream(primaryKey: ['id'])
+            .order('base_price')
+            .map((rows) => rows.map(RoomCategory.fromJson).toList()),
+        fetch: roomCategories,
+      );
 
-  Stream<List<ExtraItem>> extraItemsStream() => _client
-      .from('extra_item')
-      .stream(primaryKey: ['id'])
-      .order('name')
-      .map((rows) => rows.map(ExtraItem.fromJson).toList());
-
-  Future<void> updateInvoicePrefix(String prefix) => _client
-      .from('property')
-      .update({'invoice_prefix': prefix})
-      .eq('id', 1);
+  Stream<List<ExtraItem>> extraItemsStream() => _realtimeOrPoll(
+        realtime: _client
+            .from('extra_item')
+            .stream(primaryKey: ['id'])
+            .order('name')
+            .map((rows) => rows.map(ExtraItem.fromJson).toList()),
+        fetch: extraItems,
+      );
 
   // --- guests ---------------------------------------------------------------
 
   /// Throws Exception('not found') when no guest has this phone; other
   /// errors (network/RLS) propagate distinctly so callers don't mistake a
   /// failure for "new guest" and create a duplicate. Takes the earliest
-  /// match so legacy duplicate phones never crash the lookup.
+  /// match so legacy duplicate phones never crash the lookup (maybeSingle
+  /// throws on >1 row).
   Future<Guest> findGuestByPhone(String phone) async {
     final rows = await _client
         .from('guest')
@@ -140,34 +202,50 @@ class DbService {
     return Guest.fromJson(row);
   }
 
-  // --- bookings -------------------------------------------------------------
-
-  Stream<List<Booking>> activeBookingsStream() => _client
-      .from('booking')
-      .stream(primaryKey: ['id'])
-      // Server-side filter: without it every device syncs the whole booking
-      // history (checked-out/cancelled stays included) forever.
-      .inFilter('status', ['booked', 'checked-in'])
-      .order('check_in')
-      .map((rows) => rows.map(Booking.fromJson).toList());
-
-  /// True when the room already has an active booking overlapping [from, to).
-  /// The DB exclusion constraint is the final guard; this gives a clear
-  /// message before submit instead of a raw constraint error afterwards.
-  Future<bool> roomBookedFor(String roomId, DateTime from, DateTime to) async {
-    final rows = await _client
-        .from('booking')
-        .select('id')
-        .eq('room_id', roomId)
-        .inFilter('status', ['booked', 'checked-in'])
-        .lt('check_in', _dateIso(to))
-        .gt('check_out', _dateIso(from))
-        .limit(1);
-    return rows.isNotEmpty;
+  /// Total number of guests on record (dashboard stat).
+  Future<int> guestCount() async {
+    final res = await _client.from('guest').select('id');
+    return res.length;
   }
 
-  static String _dateIso(DateTime d) =>
-      '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+  /// Recent audit-log entries (admin only — enforced by RLS).
+  Future<List<Map<String, dynamic>>> auditLog({int limit = 200}) async {
+    final rows = await _client
+        .from('audit_log')
+        .select('id, staff_id, action, entity, entity_id, details, at')
+        .order('id', ascending: false)
+        .limit(limit);
+    return rows;
+  }
+
+  /// Number of guests who are currently checked in.
+  Future<int> inHouseGuestCount() async {
+    final rows = await _client
+        .from('booking')
+        .select('guest_id')
+        .eq('status', 'checked-in');
+    return rows.length;
+  }
+
+  // --- bookings -------------------------------------------------------------
+
+  Stream<List<Booking>> activeBookingsStream() => _realtimeOrPoll(
+        realtime: _client
+            .from('booking')
+            .stream(primaryKey: ['id'])
+            // Server-side filter (like the fetch branch): without it every
+            // device syncs the whole booking history forever.
+            .inFilter('status', ['booked', 'checked-in'])
+            .order('check_in')
+            .map((rows) => rows.map(Booking.fromJson).toList()),
+        fetch: () async => (await _client
+                .from('booking')
+                .select()
+                .inFilter('status', ['booked', 'checked-in'])
+                .order('check_in'))
+            .map(Booking.fromJson)
+            .toList(),
+      );
 
   Future<Booking> createBooking(Booking booking) async {
     // The no_overlap_per_room exclusion constraint rejects double bookings.
@@ -181,6 +259,11 @@ class DbService {
 
   Future<void> setRoomStatus(String roomId, String status) =>
       _client.from('room').update({'status': status}).eq('id', roomId);
+
+  /// Override the nightly rate for one room. Pass null to clear the override
+  /// and fall back to the category's base price.
+  Future<void> setRoomPriceOverride(String roomId, double? price) =>
+      _client.from('room').update({'price_override': price}).eq('id', roomId);
 
   // --- admin: rooms & categories -------------------------------------------
 
@@ -196,6 +279,11 @@ class DbService {
         .single();
     return Room.fromJson(row);
   }
+
+  /// Delete a room (admin). Bookings reference rooms, so only delete rooms
+  /// with no booking history; the UI blocks deleting occupied rooms.
+  Future<void> deleteRoom(String roomId) =>
+      _client.from('room').delete().eq('id', roomId);
 
   Future<RoomCategory> addCategory({
     required String name,
@@ -219,30 +307,15 @@ class DbService {
   Future<void> setBookingStatus(String bookingId, String status) =>
       _client.from('booking').update({'status': status}).eq('id', bookingId);
 
-  // --- folio ----------------------------------------------------------------
-
-  /// Idempotent: returns the booking's existing folio instead of crashing
-  /// on the unique booking_id when called twice (retry / second device).
-  Future<Folio> openFolio(String bookingId) async {
-    final row = await _client
-        .from('folio')
-        .upsert({'booking_id': bookingId}, onConflict: 'booking_id')
-        .select()
-        .single();
-    return Folio.fromJson(row);
-  }
-
-  /// Check a booking in: open its folio, post any advance already collected
-  /// as a payment, mark the booking checked-in and the room occupied.
-  /// Each step is idempotent, so retrying after a mid-flow failure is safe
-  /// (the advance is posted only when the folio has no payments yet).
-  Future<Folio> checkIn(
-    String bookingId,
-    String roomId, {
-    double advance = 0,
-    String advanceMethod = 'cash',
-  }) async {
-    final folio = await openFolio(bookingId);
+  /// Check-in flow: booking -> checked-in, room -> occupied, folio opened,
+  /// and any advance is posted as the first payment (idempotent).
+  Future<void> checkInBooking(String bookingId) async {
+    final row = await _client.from('booking').select().eq('id', bookingId).single();
+    await _client.from('booking').update({'status': 'checked-in'}).eq('id', bookingId);
+    await setRoomStatus(row['room_id'] as String, 'occupied');
+    var folio = await folioForBooking(bookingId);
+    folio ??= await openFolio(bookingId);
+    final advance = (row['advance'] as num?)?.toDouble() ?? 0;
     if (advance > 0) {
       final existing = await _client
           .from('payment')
@@ -250,12 +323,304 @@ class DbService {
           .eq('folio_id', folio.id)
           .limit(1);
       if (existing.isEmpty) {
-        await addPayment(folioId: folio.id, amount: advance, method: advanceMethod);
+        await addPayment(folioId: folio.id, amount: advance, method: 'cash');
       }
     }
-    await setBookingStatus(bookingId, 'checked-in');
-    await setRoomStatus(roomId, 'occupied');
-    return folio;
+  }
+
+  /// Earliest active booking for a room ('booked' or 'checked-in'), if any —
+  /// the pending stay to check in / open the folio for (earliest check_in,
+  /// not a far-future reservation).
+  Future<Map<String, dynamic>?> activeBookingForRoom(String roomId) async {
+    final row = await _client
+        .from('booking')
+        .select()
+        .eq('room_id', roomId)
+        .inFilter('status', ['booked', 'checked-in'])
+        .order('check_in')
+        .limit(1)
+        .maybeSingle();
+    return row;
+  }
+
+  /// True when the room already has an active booking overlapping [from, to).
+  /// The DB exclusion constraint is the final guard; this gives a clear
+  /// message before submit instead of a raw constraint error afterwards.
+  Future<bool> roomBookedFor(String roomId, DateTime from, DateTime to) async {
+    final rows = await _client
+        .from('booking')
+        .select('id')
+        .eq('room_id', roomId)
+        .inFilter('status', ['booked', 'checked-in'])
+        .lt('check_in', _dateIso(to))
+        .gt('check_out', _dateIso(from))
+        .limit(1);
+    return rows.isNotEmpty;
+  }
+
+  static String _dateIso(DateTime d) =>
+      '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+  // --- admin: property / extras / staff --------------------------------------
+
+  Future<void> updateProperty(Map<String, dynamic> fields) =>
+      _client.from('property').update(fields).eq('id', 1);
+
+  Future<void> addExtra({
+    required String name,
+    required double price,
+    String sacCode = '996331',
+    double gstRate = 18,
+  }) =>
+      _client.from('extra_item').insert({
+        'name': name,
+        'price': price,
+        'sac_code': sacCode,
+        'gst_rate': gstRate,
+      });
+
+  Future<void> deleteExtra(String id) =>
+      _client.from('extra_item').delete().eq('id', id);
+
+  Future<List<Map<String, dynamic>>> listStaff() async {
+    final rows = await _client.from('staff').select('id, name, email, role').order('name');
+    return rows.cast<Map<String, dynamic>>();
+  }
+
+  /// Create a staff account: a Supabase Auth user (email + PIN) plus the
+  /// matching `staff` row.
+  ///
+  /// The signup call goes over plain HTTP with the anon key so that the
+  /// admin's own session is NOT replaced by the newly created user's session
+  /// (which is what happens when it is done through the auth client).
+  Future<Map<String, dynamic>> createStaff({
+    required String name,
+    required String email,
+    required String pin,
+    required String role,
+  }) async {
+    if (pin.length < 6) {
+      throw Exception('PIN must be at least 6 characters');
+    }
+    final res = await http.post(
+      Uri.parse('${SupabaseConfig.url}/auth/v1/signup'),
+      headers: {
+        'apikey': SupabaseConfig.anonKey,
+        'Authorization': 'Bearer ${SupabaseConfig.anonKey}',
+        'Content-Type': 'application/json',
+      },
+      body: jsonEncode({
+        'email': email.trim(),
+        'password': pin,
+        'data': {'name': name.trim()},
+      }),
+    );
+    Map<String, dynamic> body = {};
+    try {
+      body = jsonDecode(res.body) as Map<String, dynamic>;
+    } catch (_) {
+      // fall through to the generic error below
+    }
+    if (res.statusCode != 200) {
+      final msg = (body['msg'] ?? body['error_description'] ?? body['message'] ?? 'signup failed')
+          .toString();
+      throw Exception(_friendlyAuthError(msg));
+    }
+    final id = body['id'] as String?;
+    if (id == null) throw Exception('Signup did not return a user id');
+
+    final row = await _client
+        .from('staff')
+        .insert({
+          'id': id,
+          'name': name.trim(),
+          'email': email.trim().toLowerCase(),
+          'role': role,
+        })
+        .select()
+        .single();
+    return row;
+  }
+
+  static String _friendlyAuthError(String msg) {
+    final m = msg.toLowerCase();
+    if (m.contains('already registered') || m.contains('already been registered')) {
+      return 'That email already has an account';
+    }
+    if (m.contains('password')) return 'PIN rejected: $msg';
+    if (m.contains('email rate limit') || m.contains('rate limit')) {
+      return 'Too many signups right now — wait a minute and try again';
+    }
+    return msg;
+  }
+
+  /// Change a staff member's role (admin only — enforced by RLS).
+  Future<void> updateStaffRole(String id, String role) =>
+      _client.from('staff').update({'role': role}).eq('id', id);
+
+  /// Remove a staff profile. The auth user stays but loses all access
+  /// (no `staff` row => is_staff() is false => RLS denies everything).
+  Future<void> removeStaff(String id) => _client.from('staff').delete().eq('id', id);
+
+  /// Change the signed-in user's own PIN (Supabase Auth password).
+  Future<void> changeOwnPin(String newPin) async {
+    if (newPin.length < 6) throw Exception('PIN must be at least 6 characters');
+    await _client.auth.updateUser(UserAttributes(password: newPin));
+  }
+
+  /// Email a password-reset link to a staff member so they can set a new PIN.
+  Future<void> sendPinReset(String email) => _client.auth.resetPasswordForEmail(
+        email.trim(),
+        redirectTo: 'https://rahulrajmodi10-cmyk.github.io/my_flutter_app/',
+      );
+
+  // --- reports --------------------------------------------------------------
+
+  /// Bookings arriving on [date] (or departing, when [arrivals] is false),
+  /// with the room number and guest details embedded.
+  Future<List<Map<String, dynamic>>> bookingsOnDate(
+    String date, {
+    bool arrivals = true,
+  }) async {
+    final rows = await _client
+        .from('booking')
+        .select(
+          'id, check_in, check_out, status, source, adults, rate, '
+          'room!inner(number), guest!inner(name, phone)',
+        )
+        .eq(arrivals ? 'check_in' : 'check_out', date)
+        .neq('status', 'cancelled')
+        .order('check_in');
+    return rows.cast<Map<String, dynamic>>();
+  }
+
+  /// In-house bookings (guests currently staying).
+  Future<List<Map<String, dynamic>>> inHouseBookings() async {
+    final rows = await _client
+        .from('booking')
+        .select(
+          'id, check_in, check_out, status, source, adults, rate, '
+          'room!inner(number), guest!inner(name, phone)',
+        )
+        .eq('status', 'checked-in')
+        .order('check_out');
+    return rows.cast<Map<String, dynamic>>();
+  }
+
+  /// Open folios with their charges/payments totals (for outstanding dues).
+  Future<List<OpenFolio>> openFolios() async {
+    final rows = await _client
+        .from('folio')
+        .select(
+          'id, booking_id, '
+          'booking!inner(check_in, check_out, room!inner(number), guest!inner(name, phone))',
+        )
+        .eq('status', 'open');
+    if (rows.isEmpty) return [];
+
+    final ids = rows.map((r) => r['id'] as String).toList();
+    final chargeRows = await _client
+        .from('charge')
+        .select('folio_id, amount, gst_rate, sac_code')
+        .inFilter('folio_id', ids);
+    final payRows = await _client
+        .from('payment')
+        .select('folio_id, amount')
+        .inFilter('folio_id', ids);
+
+    double sumFor(List<Map<String, dynamic>> list, String folioId) => list
+        .where((r) => r['folio_id'] == folioId)
+        .fold<double>(0, (s, r) => s + (r['amount'] as num).toDouble());
+
+    final out = <OpenFolio>[];
+    for (final r in rows) {
+      final booking = (r['booking'] as Map<String, dynamic>?) ?? const {};
+      final room = (booking['room'] as Map<String, dynamic>?) ?? const {};
+      final guest = (booking['guest'] as Map<String, dynamic>?) ?? const {};
+      final id = r['id'] as String;
+      // Tax-inclusive balance (same grouping/rounding as the GST invoice),
+      // so "outstanding" here matches what the guest actually owes.
+      final folioCharges = chargeRows
+          .where((r) => r['folio_id'] == id)
+          .map((r) => Charge(
+                id: '',
+                folioId: id,
+                type: 'other',
+                description: '',
+                qty: 1,
+                amount: (r['amount'] as num).toDouble(),
+                sacCode: (r['sac_code'] ?? '996331').toString(),
+                gstRate: ((r['gst_rate'] as num?) ?? 0).toDouble(),
+              ))
+          .toList();
+      out.add(OpenFolio(
+        id: id,
+        bookingId: r['booking_id'] as String,
+        roomNumber: (room['number'] ?? '—').toString(),
+        guestName: (guest['name'] ?? 'Guest').toString(),
+        guestPhone: (guest['phone'] ?? '').toString(),
+        checkIn: DateTime.tryParse((booking['check_in'] ?? '').toString()) ?? DateTime.now(),
+        checkOut: DateTime.tryParse((booking['check_out'] ?? '').toString()) ?? DateTime.now(),
+        charges: sumFor(chargeRows, id),
+        tax: InvoiceService.taxFor(folioCharges),
+        payments: sumFor(payRows, id),
+      ));
+    }
+    out.sort((a, b) => b.balance.compareTo(a.balance));
+    return out;
+  }
+
+  /// Total payments received in the half-open date range [from, to).
+  Future<double> revenueBetween(String from, String to) async {
+    final rows = await _client
+        .from('payment')
+        .select('amount')
+        .gte('paid_at', from)
+        .lt('paid_at', to);
+    return rows.fold<double>(0, (s, r) => s + (r['amount'] as num).toDouble());
+  }
+
+  /// Payments grouped by method in the half-open date range [from, to).
+  Future<Map<String, double>> salesByMethod(String from, String to) async {
+    final rows = await _client
+        .from('payment')
+        .select('amount, method')
+        .gte('paid_at', from)
+        .lt('paid_at', to);
+    final map = <String, double>{};
+    for (final r in rows) {
+      final m = (r['method'] ?? 'other').toString();
+      map[m] = (map[m] ?? 0) + (r['amount'] as num).toDouble();
+    }
+    return map;
+  }
+
+  /// Count of bookings per source (OTA / direct / walk-in) for a date range.
+  Future<Map<String, int>> bookingSources(String from, String to) async {
+    final rows = await _client
+        .from('booking')
+        .select('source')
+        .gte('check_in', from)
+        .lt('check_in', to);
+    final map = <String, int>{};
+    for (final r in rows) {
+      final s = (r['source'] ?? 'other').toString();
+      map[s] = (map[s] ?? 0) + 1;
+    }
+    return map;
+  }
+
+  // --- folio ----------------------------------------------------------------
+
+  /// Idempotent: returns the booking's existing folio instead of crashing
+  /// on the unique booking_id when called twice (retry / check-in race).
+  Future<Folio> openFolio(String bookingId) async {
+    final row = await _client
+        .from('folio')
+        .upsert({'booking_id': bookingId}, onConflict: 'booking_id')
+        .select()
+        .single();
+    return Folio.fromJson(row);
   }
 
   Future<Folio?> folioForBooking(String bookingId) async {
@@ -267,19 +632,37 @@ class DbService {
     return row == null ? null : Folio.fromJson(row);
   }
 
-  Stream<List<Charge>> chargesStream(String folioId) => _client
-      .from('charge')
-      .stream(primaryKey: ['id'])
-      .eq('folio_id', folioId)
-      .order('posted_at')
-      .map((rows) => rows.map(Charge.fromJson).toList());
+  Stream<List<Charge>> chargesStream(String folioId) => _realtimeOrPoll(
+        realtime: _client
+            .from('charge')
+            .stream(primaryKey: ['id'])
+            .eq('folio_id', folioId)
+            .order('posted_at')
+            .map((rows) => rows.map(Charge.fromJson).toList()),
+        fetch: () async => (await _client
+                .from('charge')
+                .select()
+                .eq('folio_id', folioId)
+                .order('posted_at'))
+            .map(Charge.fromJson)
+            .toList(),
+      );
 
-  Stream<List<Payment>> paymentsStream(String folioId) => _client
-      .from('payment')
-      .stream(primaryKey: ['id'])
-      .eq('folio_id', folioId)
-      .order('paid_at')
-      .map((rows) => rows.map(Payment.fromJson).toList());
+  Stream<List<Payment>> paymentsStream(String folioId) => _realtimeOrPoll(
+        realtime: _client
+            .from('payment')
+            .stream(primaryKey: ['id'])
+            .eq('folio_id', folioId)
+            .order('paid_at')
+            .map((rows) => rows.map(Payment.fromJson).toList()),
+        fetch: () async => (await _client
+                .from('payment')
+                .select()
+                .eq('folio_id', folioId)
+                .order('paid_at'))
+            .map(Payment.fromJson)
+            .toList(),
+      );
 
   Future<void> addCharge({
     required String folioId,
@@ -301,20 +684,97 @@ class DbService {
         'posted_by': _client.auth.currentUser?.id,
       });
 
-  /// receipt_no is allocated by the payment_receipt_seq sequence default
-  /// (atomic, unique) — never compute max+1 in the app, which races across
-  /// devices and on double-taps.
+  /// Next receipt number.
+  ///
+  /// Uses the `next_receipt_no()` Postgres function, which allocates the
+  /// number atomically. Reading `max(receipt_no)` and adding 1 (the old
+  /// approach) let two receptionists taking a payment at the same time get
+  /// the same receipt number.
+  ///
+  /// If the function has not been installed yet (see
+  /// `supabase/security_fixes.sql`) this falls back to the old max+1 logic so
+  /// payments keep working.
+  Future<int> nextReceiptNo() async {
+    try {
+      final res = await _client.rpc('next_receipt_no');
+      return (res as num).toInt();
+    } catch (_) {
+      final row = await _client
+          .from('payment')
+          .select('receipt_no')
+          .order('receipt_no', ascending: false)
+          .limit(1)
+          .maybeSingle();
+      return (row == null ? 0 : row['receipt_no'] as int) + 1;
+    }
+  }
+
   Future<void> addPayment({
     required String folioId,
     required double amount,
     required String method,
+  }) async {
+    final receiptNo = await nextReceiptNo();
+    await _client.from('payment').insert({
+      'folio_id': folioId,
+      'amount': amount,
+      'method': method,
+      'receipt_no': receiptNo,
+      'received_by': _client.auth.currentUser?.id,
+    });
+  }
+
+  Future<String> nextInvoiceNumber(String fy, String prefix) async {
+    final res = await _client.rpc('next_invoice_number', params: {
+      'p_fy': fy,
+      'p_prefix': prefix,
+    });
+    return res as String;
+  }
+
+  /// Post nightly room charges for every checked-in booking.
+  ///
+  /// Calls the `post_nightly_room_charges(p_date)` Postgres function, which
+  /// posts one 'room' charge per night stayed that has not been charged yet.
+  /// It is idempotent — running it twice for the same date posts nothing the
+  /// second time. Returns the number of charges posted.
+  ///
+  /// `date` is the night to audit *up to* (usually today). Pass yesterday to
+  /// backfill a missed night.
+  Future<int> runNightAudit({DateTime? date}) async {
+    final d = date ?? DateTime.now();
+    final res = await _client.rpc('post_nightly_room_charges', params: {
+      'p_date': '${d.year.toString().padLeft(4, '0')}-'
+          '${d.month.toString().padLeft(2, '0')}-'
+          '${d.day.toString().padLeft(2, '0')}',
+    });
+    return (res as num).toInt();
+  }
+
+  Future<void> saveInvoice({
+    required String folioId,
+    required String number,
+    required String fy,
+    required double taxable,
+    required double cgst,
+    required double sgst,
+    required double igst,
+    required double total,
+    String? pdfUrl,
   }) =>
-      _client.from('payment').insert({
+      _client.from('invoice').insert({
         'folio_id': folioId,
-        'amount': amount,
-        'method': method,
-        'received_by': _client.auth.currentUser?.id,
+        'number': number,
+        'fy': fy,
+        'taxable': taxable,
+        'cgst': cgst,
+        'sgst': sgst,
+        'igst': igst,
+        'total': total,
+        'pdf_url': pdfUrl,
       });
+
+  // --- storage (private buckets) -------------------------------------------
 
   /// The folio's invoice row, or null when none has been issued yet.
   Future<Map<String, dynamic>?> invoiceForFolio(String folioId) async {
@@ -326,10 +786,12 @@ class DbService {
     return row;
   }
 
-  /// Atomically issue the GST invoice for a folio (single RPC): fails when
-  /// the folio already has an invoice, allocates the next series number and
-  /// inserts the row in one transaction — no burned numbers, no duplicates.
-  /// Returns the invoice row (id, number, issued_at, ...).
+  /// Atomically issue the GST invoice for a folio (single RPC, see
+  /// supabase/security_fixes.sql §8): fails when the folio already has an
+  /// invoice, allocates the next series number and inserts the row in one
+  /// transaction — no burned numbers, no duplicate invoices. Returns the
+  /// invoice row (id, number, issued_at, ...). The PDF (which prints the
+  /// number) is generated afterwards and attached via [attachInvoicePdf].
   Future<Map<String, dynamic>> issueInvoice({
     required String folioId,
     required String fy,
@@ -353,14 +815,11 @@ class DbService {
     return res as Map<String, dynamic>;
   }
 
-  /// Attach the uploaded PDF path after generation (the PDF prints the
-  /// invoice number, so it can only be built once the number exists).
+  /// Attach the uploaded PDF path after generation.
   Future<void> attachInvoicePdf(String invoiceId, String pdfUrl) => _client
       .from('invoice')
       .update({'pdf_url': pdfUrl})
       .eq('id', invoiceId);
-
-  // --- storage (private buckets) -------------------------------------------
 
   Future<String> uploadPrivate(String bucket, String path, Uint8List bytes) async {
     // upsert: re-uploading to a deterministic path (replacement ID photo /
@@ -373,4 +832,39 @@ class DbService {
 
   Future<String> signedUrl(String bucket, String path, {int expiresIn = 3600}) =>
       _client.storage.from(bucket).createSignedUrl(path, expiresIn);
+}
+
+/// An open folio with its running totals — used by the reports screen.
+class OpenFolio {
+  final String id;
+  final String bookingId;
+  final String roomNumber;
+  final String guestName;
+  final String guestPhone;
+  final DateTime checkIn;
+  final DateTime checkOut;
+  final double charges;
+  final double tax;
+  final double payments;
+
+  const OpenFolio({
+    required this.id,
+    required this.bookingId,
+    required this.roomNumber,
+    required this.guestName,
+    required this.guestPhone,
+    required this.checkIn,
+    required this.checkOut,
+    required this.charges,
+    required this.tax,
+    required this.payments,
+  });
+
+  /// Tax-inclusive amount still owed.
+  double get balance => charges + tax - payments;
+  int get nights {
+    final i = DateTime.utc(checkIn.year, checkIn.month, checkIn.day);
+    final o = DateTime.utc(checkOut.year, checkOut.month, checkOut.day);
+    return o.difference(i).inDays;
+  }
 }

@@ -24,10 +24,9 @@ class _ScanIdScreenState extends ConsumerState<ScanIdScreen> {
     super.dispose();
   }
 
-  Future<void> _scan(ImageSource source) async {
-    if (_busy) return;
+  Future<void> _scan() async {
     final picker = ImagePicker();
-    final photo = await picker.pickImage(source: source, imageQuality: 85);
+    final photo = await picker.pickImage(source: ImageSource.camera, imageQuality: 85);
     if (photo == null || !mounted) return;
     setState(() { _busy = true; _parsed = null; });
     try {
@@ -35,13 +34,34 @@ class _ScanIdScreenState extends ConsumerState<ScanIdScreen> {
       if (!mounted) return;
       setState(() {
         _rawText = text;
-        _parsed = _service.parse(text);
+        _parsed = _service.parse(text, imagePath: photo.path);
       });
-      if (_parsed == null) {
+      if (_parsed == null && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('No known ID detected — enter manually')),
         );
       }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('OCR failed: $e')));
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _pickFromGallery() async {
+    final picker = ImagePicker();
+    final img = await picker.pickImage(source: ImageSource.gallery);
+    if (img == null || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      final text = await _service.ocrImage(img.path);
+      if (!mounted) return;
+      setState(() {
+        _rawText = text;
+        _parsed = _service.parse(text, imagePath: img.path);
+      });
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('OCR failed: $e')));
@@ -57,17 +77,28 @@ class _ScanIdScreenState extends ConsumerState<ScanIdScreen> {
         body: Padding(
           padding: const EdgeInsets.all(16),
           child: Column(children: [
-            ElevatedButton.icon(
-              onPressed: _busy ? null : () => _scan(ImageSource.camera),
-              icon: const Icon(Icons.document_scanner),
-              label: const Text('Scan ID card (camera)'),
-            ),
-            const SizedBox(height: 8),
-            OutlinedButton.icon(
-              onPressed: _busy ? null : () => _scan(ImageSource.gallery),
-              icon: const Icon(Icons.photo_library),
-              label: const Text('Pick from gallery'),
-            ),
+            if (!_service.isSupported)
+              const Card(
+                child: ListTile(
+                  leading: Icon(Icons.info_outline),
+                  title: Text('OCR is Android / iOS only'),
+                  subtitle: Text(
+                      'Use the Android app for on-device ID scanning. Here, enter the ID details manually on the booking form.'),
+                ),
+              )
+            else ...[
+              ElevatedButton.icon(
+                onPressed: _busy ? null : _scan,
+                icon: const Icon(Icons.document_scanner),
+                label: const Text('Scan ID card (camera)'),
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: _busy ? null : _pickFromGallery,
+                icon: const Icon(Icons.photo_library),
+                label: const Text('Pick from gallery'),
+              ),
+            ],
             const SizedBox(height: 16),
             if (_busy) const CircularProgressIndicator(),
             if (_parsed != null) ...[

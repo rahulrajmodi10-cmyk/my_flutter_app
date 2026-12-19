@@ -103,18 +103,18 @@ void main() {
   });
 
   group('InvoiceService.amountInWords (Indian system)', () {
+    // Title-case wording (see also test/invoice_service_test.dart).
     test('known values', () {
-      expect(InvoiceService.amountInWords(0), 'Zero rupees only');
-      expect(InvoiceService.amountInWords(1), 'One rupee only');
-      expect(InvoiceService.amountInWords(0.50),
-          'Zero rupees and Fifty paise only');
+      expect(InvoiceService.amountInWords(0), 'Zero Rupees Only');
+      expect(InvoiceService.amountInWords(1), 'One Rupee Only');
+      expect(InvoiceService.amountInWords(0.50), 'Fifty Paise Only');
       expect(
         InvoiceService.amountInWords(1234.50),
-        'One thousand Two hundred Thirty-Four rupees and Fifty paise only',
+        'One Thousand Two Hundred Thirty Four Rupees and Fifty Paise Only',
       );
-      expect(InvoiceService.amountInWords(100000), 'One lakh rupees only');
-      expect(InvoiceService.amountInWords(10000000), 'One crore rupees only');
-      expect(InvoiceService.amountInWords(101), 'One hundred One rupees only');
+      expect(InvoiceService.amountInWords(100000), 'One Lakh Rupees Only');
+      expect(InvoiceService.amountInWords(10000000), 'One Crore Rupees Only');
+      expect(InvoiceService.amountInWords(101), 'One Hundred One Rupees Only');
     });
   });
 
