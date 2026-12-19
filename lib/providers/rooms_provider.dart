@@ -49,18 +49,22 @@ const _fallbackCategory = RoomCategory(
 final roomBoardProvider = Provider<AsyncValue<List<RoomWithCategory>>>((ref) {
   final rooms = ref.watch(roomsProvider);
   final cats = ref.watch(categoriesProvider);
-  return rooms.map((roomList) {
-    final catList = cats.asData?.value ?? const <RoomCategory>[];
-    return roomList
-        .map((r) => RoomWithCategory(
-              room: r,
-              category: catList.firstWhere(
-                (c) => c.id == r.categoryId,
-                orElse: () => _fallbackCategory,
-              ),
-            ))
-        .toList();
-  });
+  return rooms.when(
+    data: (roomList) {
+      final catList = cats.asData?.value ?? const <RoomCategory>[];
+      return AsyncData<List<RoomWithCategory>>(roomList
+          .map((r) => RoomWithCategory(
+                room: r,
+                category: catList.firstWhere(
+                  (c) => c.id == r.categoryId,
+                  orElse: () => _fallbackCategory,
+                ),
+              ))
+          .toList());
+    },
+    error: (e, st) => AsyncError<List<RoomWithCategory>>(e, st),
+    loading: () => const AsyncLoading<List<RoomWithCategory>>(),
+  );
 });
 
 class RoomWithCategory {

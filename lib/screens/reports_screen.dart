@@ -28,7 +28,6 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
     final inr = NumberFormat.currency(locale: 'en_IN', symbol: '₹');
 
     final dayStart = _dateStr;
-    final dayEnd = DateFormat('yyyy-MM-dd').format(_date.add(const Duration(days: 1)));
     final monthStart = DateFormat('yyyy-MM-01').format(_date);
     final monthEnd = DateFormat('yyyy-MM-dd').format(DateTime(_date.year, _date.month + 1, 1));
     // timestamptz ranges (paid_at) need local-midnight bounds as UTC ISO

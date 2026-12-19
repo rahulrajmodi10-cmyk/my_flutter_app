@@ -85,7 +85,7 @@ class DashboardScreen extends ConsumerWidget {
               _StatCard('Rooms', '${rooms.length}', Icons.hotel, onTap: () => context.go('/rooms')),
               _StatCard('Occupied', '$occupied', Icons.bed, onTap: () => context.go('/rooms')),
               _StatCard('Occupancy', '${rooms.isEmpty ? 0 : (occupied / rooms.length * 100).toStringAsFixed(0)}%', Icons.pie_chart),
-              _StatCard("Today's arrivals", '$todaysIn', Icons.flight_land),
+              _StatCard("Today's arrivals", todaysIn, Icons.flight_land),
               _StatCard('New booking', '+', Icons.add_box, onTap: () => context.push('/bookings/new')),
               _StatCard(
                 'Guests',
