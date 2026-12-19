@@ -24,18 +24,20 @@ class _ScanIdScreenState extends ConsumerState<ScanIdScreen> {
     super.dispose();
   }
 
-  Future<void> _scan() async {
+  Future<void> _scan(ImageSource source) async {
+    if (_busy) return;
     final picker = ImagePicker();
-    final photo = await picker.pickImage(source: ImageSource.camera, imageQuality: 85);
-    if (photo == null) return;
+    final photo = await picker.pickImage(source: source, imageQuality: 85);
+    if (photo == null || !mounted) return;
     setState(() { _busy = true; _parsed = null; });
     try {
       final text = await _service.ocrImage(photo.path);
+      if (!mounted) return;
       setState(() {
         _rawText = text;
         _parsed = _service.parse(text);
       });
-      if (_parsed == null && mounted) {
+      if (_parsed == null) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('No known ID detected — enter manually')),
         );
@@ -56,24 +58,13 @@ class _ScanIdScreenState extends ConsumerState<ScanIdScreen> {
           padding: const EdgeInsets.all(16),
           child: Column(children: [
             ElevatedButton.icon(
-              onPressed: _busy ? null : _scan,
+              onPressed: _busy ? null : () => _scan(ImageSource.camera),
               icon: const Icon(Icons.document_scanner),
               label: const Text('Scan ID card (camera)'),
             ),
             const SizedBox(height: 8),
             OutlinedButton.icon(
-              onPressed: () async {
-                final picker = ImagePicker();
-                final img = await picker.pickImage(source: ImageSource.gallery);
-                if (img == null) return;
-                setState(() => _busy = true);
-                final text = await _service.ocrImage(img.path);
-                setState(() {
-                  _rawText = text;
-                  _parsed = _service.parse(text);
-                  _busy = false;
-                });
-              },
+              onPressed: _busy ? null : () => _scan(ImageSource.gallery),
               icon: const Icon(Icons.photo_library),
               label: const Text('Pick from gallery'),
             ),

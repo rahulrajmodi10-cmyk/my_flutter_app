@@ -13,9 +13,18 @@ final authStateProvider = StreamProvider<AuthState>((ref) {
 });
 
 final staffProvider = FutureProvider<Staff?>((ref) async {
-  final auth = ref.watch(authStateProvider).valueOrNull;
-  if (auth?.session == null) return null;
-  return ref.watch(dbProvider).currentStaff();
+  // Await the first auth emission so "loading" is never mistaken for
+  // "signed out" (which flickered admin UI / bounced routes on startup).
+  final auth = await ref.watch(authStateProvider.future);
+  if (auth.session == null) return null;
+  final db = ref.read(dbProvider);
+  final staff = await db.currentStaff();
+  if (staff == null) {
+    // Authenticated but no staff profile (revoked/non-staff account):
+    // sign out instead of admitting them to permanently empty screens.
+    await db.signOut();
+  }
+  return staff;
 });
 
 final authControllerProvider = Provider<AuthController>(

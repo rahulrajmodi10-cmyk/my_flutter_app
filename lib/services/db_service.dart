@@ -27,16 +27,22 @@ class DbService {
     );
     final user = res.user;
     if (user == null) throw const AuthException('Login failed');
-    final row = await _client
-        .from('staff')
-        .select()
-        .eq('id', user.id)
-        .maybeSingle();
-    if (row == null) {
+    try {
+      final row = await _client
+          .from('staff')
+          .select()
+          .eq('id', user.id)
+          .maybeSingle();
+      if (row == null) {
+        throw Exception('No staff profile for this account');
+      }
+      return Staff.fromJson(row);
+    } catch (_) {
+      // Any failure after authentication must not leave a live session for a
+      // login the UI reported as failed.
       await _client.auth.signOut();
-      throw Exception('No staff profile for this account');
+      rethrow;
     }
-    return Staff.fromJson(row);
   }
 
   Future<void> signOut() => _client.auth.signOut();
@@ -71,13 +77,63 @@ class DbService {
     return rows.map(ExtraItem.fromJson).toList();
   }
 
+  /// Realtime catalog streams (room_category / extra_item are in the
+  /// supabase_realtime publication), so additions on other devices appear
+  /// without an app restart.
+  Stream<List<RoomCategory>> roomCategoriesStream() => _client
+      .from('room_category')
+      .stream(primaryKey: ['id'])
+      .order('base_price')
+      .map((rows) => rows.map(RoomCategory.fromJson).toList());
+
+  Stream<List<ExtraItem>> extraItemsStream() => _client
+      .from('extra_item')
+      .stream(primaryKey: ['id'])
+      .order('name')
+      .map((rows) => rows.map(ExtraItem.fromJson).toList());
+
+  Future<void> updateInvoicePrefix(String prefix) => _client
+      .from('property')
+      .update({'invoice_prefix': prefix})
+      .eq('id', 1);
+
   // --- guests ---------------------------------------------------------------
 
+  /// Throws Exception('not found') when no guest has this phone; other
+  /// errors (network/RLS) propagate distinctly so callers don't mistake a
+  /// failure for "new guest" and create a duplicate. Takes the earliest
+  /// match so legacy duplicate phones never crash the lookup.
   Future<Guest> findGuestByPhone(String phone) async {
-    final row = await _client.from('guest').select().eq('phone', phone).maybeSingle();
-    if (row == null) throw Exception('not found');
-    return Guest.fromJson(row);
+    final rows = await _client
+        .from('guest')
+        .select()
+        .eq('phone', phone)
+        .order('created_at')
+        .limit(1);
+    if (rows.isEmpty) throw Exception('not found');
+    return Guest.fromJson(rows.first);
   }
+
+  Future<void> setGuestStateCode(String guestId, String stateCode) => _client
+      .from('guest')
+      .update({'state_code': stateCode})
+      .eq('id', guestId);
+
+  /// Apply front-desk edits to an existing guest (found by phone) instead of
+  /// silently discarding them when the booking is submitted.
+  Future<void> updateGuestDetails(
+    String guestId, {
+    required String name,
+    required String? email,
+    required String? gstin,
+    required String? stateCode,
+  }) =>
+      _client.from('guest').update({
+        'name': name,
+        'email': email,
+        'gstin': gstin,
+        'state_code': stateCode,
+      }).eq('id', guestId);
 
   Future<Guest> createGuest(Guest guest) async {
     final row = await _client.from('guest').insert(guest.toInsert()).select().single();
@@ -89,11 +145,29 @@ class DbService {
   Stream<List<Booking>> activeBookingsStream() => _client
       .from('booking')
       .stream(primaryKey: ['id'])
+      // Server-side filter: without it every device syncs the whole booking
+      // history (checked-out/cancelled stays included) forever.
+      .inFilter('status', ['booked', 'checked-in'])
       .order('check_in')
-      .map((rows) => rows
-          .map(Booking.fromJson)
-          .where((b) => b.status == 'booked' || b.status == 'checked-in')
-          .toList());
+      .map((rows) => rows.map(Booking.fromJson).toList());
+
+  /// True when the room already has an active booking overlapping [from, to).
+  /// The DB exclusion constraint is the final guard; this gives a clear
+  /// message before submit instead of a raw constraint error afterwards.
+  Future<bool> roomBookedFor(String roomId, DateTime from, DateTime to) async {
+    final rows = await _client
+        .from('booking')
+        .select('id')
+        .eq('room_id', roomId)
+        .inFilter('status', ['booked', 'checked-in'])
+        .lt('check_in', _dateIso(to))
+        .gt('check_out', _dateIso(from))
+        .limit(1);
+    return rows.isNotEmpty;
+  }
+
+  static String _dateIso(DateTime d) =>
+      '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
   Future<Booking> createBooking(Booking booking) async {
     // The no_overlap_per_room exclusion constraint rejects double bookings.
@@ -147,13 +221,41 @@ class DbService {
 
   // --- folio ----------------------------------------------------------------
 
+  /// Idempotent: returns the booking's existing folio instead of crashing
+  /// on the unique booking_id when called twice (retry / second device).
   Future<Folio> openFolio(String bookingId) async {
     final row = await _client
         .from('folio')
-        .insert({'booking_id': bookingId})
+        .upsert({'booking_id': bookingId}, onConflict: 'booking_id')
         .select()
         .single();
     return Folio.fromJson(row);
+  }
+
+  /// Check a booking in: open its folio, post any advance already collected
+  /// as a payment, mark the booking checked-in and the room occupied.
+  /// Each step is idempotent, so retrying after a mid-flow failure is safe
+  /// (the advance is posted only when the folio has no payments yet).
+  Future<Folio> checkIn(
+    String bookingId,
+    String roomId, {
+    double advance = 0,
+    String advanceMethod = 'cash',
+  }) async {
+    final folio = await openFolio(bookingId);
+    if (advance > 0) {
+      final existing = await _client
+          .from('payment')
+          .select('id')
+          .eq('folio_id', folio.id)
+          .limit(1);
+      if (existing.isEmpty) {
+        await addPayment(folioId: folio.id, amount: advance, method: advanceMethod);
+      }
+    }
+    await setBookingStatus(bookingId, 'checked-in');
+    await setRoomStatus(roomId, 'occupied');
+    return folio;
   }
 
   Future<Folio?> folioForBooking(String bookingId) async {
@@ -199,66 +301,73 @@ class DbService {
         'posted_by': _client.auth.currentUser?.id,
       });
 
-  Future<int> nextReceiptNo() async {
-    final row = await _client
-        .from('payment')
-        .select('receipt_no')
-        .order('receipt_no', ascending: false)
-        .limit(1)
-        .maybeSingle();
-    return (row == null ? 0 : row['receipt_no'] as int) + 1;
-  }
-
+  /// receipt_no is allocated by the payment_receipt_seq sequence default
+  /// (atomic, unique) — never compute max+1 in the app, which races across
+  /// devices and on double-taps.
   Future<void> addPayment({
     required String folioId,
     required double amount,
     required String method,
-  }) async {
-    final receiptNo = await nextReceiptNo();
-    await _client.from('payment').insert({
-      'folio_id': folioId,
-      'amount': amount,
-      'method': method,
-      'receipt_no': receiptNo,
-      'received_by': _client.auth.currentUser?.id,
-    });
+  }) =>
+      _client.from('payment').insert({
+        'folio_id': folioId,
+        'amount': amount,
+        'method': method,
+        'received_by': _client.auth.currentUser?.id,
+      });
+
+  /// The folio's invoice row, or null when none has been issued yet.
+  Future<Map<String, dynamic>?> invoiceForFolio(String folioId) async {
+    final row = await _client
+        .from('invoice')
+        .select()
+        .eq('folio_id', folioId)
+        .maybeSingle();
+    return row;
   }
 
-  Future<String> nextInvoiceNumber(String fy, String prefix) async {
-    final res = await _client.rpc('next_invoice_number', params: {
-      'p_fy': fy,
-      'p_prefix': prefix,
-    });
-    return res as String;
-  }
-
-  Future<void> saveInvoice({
+  /// Atomically issue the GST invoice for a folio (single RPC): fails when
+  /// the folio already has an invoice, allocates the next series number and
+  /// inserts the row in one transaction — no burned numbers, no duplicates.
+  /// Returns the invoice row (id, number, issued_at, ...).
+  Future<Map<String, dynamic>> issueInvoice({
     required String folioId,
-    required String number,
     required String fy,
+    required String prefix,
     required double taxable,
     required double cgst,
     required double sgst,
     required double igst,
     required double total,
-    String? pdfUrl,
-  }) =>
-      _client.from('invoice').insert({
-        'folio_id': folioId,
-        'number': number,
-        'fy': fy,
-        'taxable': taxable,
-        'cgst': cgst,
-        'sgst': sgst,
-        'igst': igst,
-        'total': total,
-        'pdf_url': pdfUrl,
-      });
+  }) async {
+    final res = await _client.rpc('issue_invoice', params: {
+      'p_folio_id': folioId,
+      'p_fy': fy,
+      'p_prefix': prefix,
+      'p_taxable': taxable,
+      'p_cgst': cgst,
+      'p_sgst': sgst,
+      'p_igst': igst,
+      'p_total': total,
+    });
+    return res as Map<String, dynamic>;
+  }
+
+  /// Attach the uploaded PDF path after generation (the PDF prints the
+  /// invoice number, so it can only be built once the number exists).
+  Future<void> attachInvoicePdf(String invoiceId, String pdfUrl) => _client
+      .from('invoice')
+      .update({'pdf_url': pdfUrl})
+      .eq('id', invoiceId);
 
   // --- storage (private buckets) -------------------------------------------
 
   Future<String> uploadPrivate(String bucket, String path, Uint8List bytes) async {
-    await _client.storage.from(bucket).uploadBinary(path, bytes);
+    // upsert: re-uploading to a deterministic path (replacement ID photo /
+    // regenerated invoice PDF) must overwrite, not throw "object exists".
+    await _client.storage
+        .from(bucket)
+        .uploadBinary(path, bytes, fileOptions: FileOptions(upsert: true));
     return path;
   }
 

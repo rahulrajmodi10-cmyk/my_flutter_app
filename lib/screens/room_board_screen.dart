@@ -26,14 +26,18 @@ class RoomBoardScreen extends ConsumerWidget {
               onPressed: () => Navigator.pop(c, 'folio'),
               child: const Text('Open folio / check-out'),
             ),
-          SimpleDialogOption(
-            onPressed: () => Navigator.pop(c, 'cleaning'),
-            child: const Text('Mark for cleaning'),
-          ),
-          SimpleDialogOption(
-            onPressed: () => Navigator.pop(c, 'maintenance'),
-            child: const Text('Mark maintenance'),
-          ),
+          // Never offer housekeeping/maintenance for an occupied room:
+          // flipping its status mid-stay would free it for double-booking.
+          if (item.room.status != 'occupied') ...[
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(c, 'cleaning'),
+              child: const Text('Mark for cleaning'),
+            ),
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(c, 'maintenance'),
+              child: const Text('Mark maintenance'),
+            ),
+          ],
           if (item.room.status == 'cleaning' || item.room.status == 'maintenance')
             SimpleDialogOption(
               onPressed: () => Navigator.pop(c, 'available'),
@@ -44,26 +48,56 @@ class RoomBoardScreen extends ConsumerWidget {
     );
     if (action == null || !context.mounted) return;
     final db = ref.read(dbProvider);
+    void snack(String msg) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+      }
+    }
+
     switch (action) {
       case 'book':
         context.push('/bookings/new?roomId=${item.room.id}');
       case 'folio':
-        // find the active booking for this room, then its folio
-        final rows = await db.client
-            .from('booking')
-            .select('id')
-            .eq('room_id', item.room.id)
-            .inFilter('status', ['booked', 'checked-in'])
-            .limit(1)
-            .maybeSingle();
-        if (rows != null && context.mounted) {
-          final folio = await db.folioForBooking(rows['id'] as String);
-          if (folio != null && context.mounted) {
+        try {
+          // The stay in-house NOW: the checked-in booking for this room,
+          // earliest check-in first. (The old query took any booked/
+          // checked-in row with no order — it could open a future
+          // booking's folio.)
+          final rows = await db.client
+              .from('booking')
+              .select('id')
+              .eq('room_id', item.room.id)
+              .eq('status', 'checked-in')
+              .order('check_in')
+              .limit(1);
+          if (rows.isEmpty) {
+            snack('No checked-in guest for room ${item.room.number}');
+            return;
+          }
+          final bookingId = rows.first['id'] as String;
+          // Legacy bookings (created before check-in opened a folio) get
+          // one now instead of silently doing nothing.
+          var folio = await db.folioForBooking(bookingId);
+          folio ??= await db.openFolio(bookingId);
+          if (context.mounted) {
             context.push('/folio/${folio.id}');
           }
+        } catch (e) {
+          snack('Could not open folio: $e');
         }
       default:
-        await db.setRoomStatus(item.room.id, action);
+        // Only real room statuses may be applied; never blindly trust the
+        // dialog result with an occupied room.
+        const allowed = {'available', 'cleaning', 'maintenance', 'blocked'};
+        if (!allowed.contains(action) || item.room.status == 'occupied') {
+          snack('Cannot change the status of an occupied room');
+          return;
+        }
+        try {
+          await db.setRoomStatus(item.room.id, action);
+        } catch (e) {
+          snack('Could not update room status: $e');
+        }
     }
   }
 

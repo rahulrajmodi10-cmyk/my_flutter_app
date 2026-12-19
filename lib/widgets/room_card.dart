@@ -28,7 +28,10 @@ class RoomCard extends StatelessWidget {
           children: [
             Text(item.room.number,
                 style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-            Text(item.category.name, style: const TextStyle(fontSize: 11)),
+            Text(item.category.name,
+                style: const TextStyle(fontSize: 11),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis),
             const SizedBox(height: 4),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
@@ -39,7 +42,7 @@ class RoomCard extends StatelessWidget {
               child: Text(item.room.status.toUpperCase(),
                   style: TextStyle(color: color, fontSize: 10, fontWeight: FontWeight.bold)),
             ),
-            Text('₹${item.price.toStringAsFixed(0)}/night',
+            Text('₹${item.price % 1 == 0 ? item.price.toStringAsFixed(0) : item.price.toStringAsFixed(2)}/night',
                 style: const TextStyle(fontSize: 10, color: Colors.black54)),
           ],
         ),

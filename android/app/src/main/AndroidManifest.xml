@@ -1,6 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Release builds must be able to reach Supabase (the debug/profile
+         manifests add INTERNET automatically; the main one does not). -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application
-        android:label="my_flutter_app"
+        android:label="Golden Palace"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

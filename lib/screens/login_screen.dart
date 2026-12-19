@@ -16,13 +16,20 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   bool _busy = false;
   String? _error;
 
+  @override
+  void dispose() {
+    _email.dispose();
+    _pin.dispose();
+    super.dispose();
+  }
+
   Future<void> _login() async {
     setState(() { _busy = true; _error = null; });
     try {
       await ref.read(authControllerProvider).signIn(_email.text, _pin.text);
       if (mounted) context.go('/dashboard');
     } catch (e) {
-      setState(() => _error = 'Login failed: $e');
+      if (mounted) setState(() => _error = 'Login failed: $e');
     } finally {
       if (mounted) setState(() => _busy = false);
     }

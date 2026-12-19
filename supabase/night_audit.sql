@@ -40,13 +40,15 @@ begin
     join room_category rc on rc.id = r.category_id
     where bk.status = 'checked-in'
   loop
-    select id into v_folio_id from folio where booking_id = b.booking_id;
+    select id into v_folio_id from folio where booking_id = b.booking_id and status = 'open';
     if v_folio_id is null then
       continue; -- no folio yet; will be charged after check-in flow opens one
     end if;
 
     v_nights_due := least(p_date, b.check_out) - b.check_in;
-    select count(*) into v_nights_posted
+    -- sum(qty), not count(*): a manually posted multi-night room charge
+    -- (qty > 1) must count as that many nights already charged.
+    select coalesce(sum(qty), 0) into v_nights_posted
     from charge
     where folio_id = v_folio_id and type = 'room';
 
@@ -73,12 +75,24 @@ end;
 $$;
 
 -- Schedule: every day at 01:00 server time, post last night's room charges.
--- (Uncomment after enabling pg_cron.)
--- select cron.schedule(
---   'nightly-room-charges',
---   '0 1 * * *',
---   $$select post_nightly_room_charges(current_date)$$
--- );
+-- Registered only when the pg_cron extension is present (enabling it is a
+-- dashboard step: Database -> Extensions -> pg_cron); otherwise a notice is
+-- raised and the function above still works when run manually.
+-- Re-running replaces the job of the same name (idempotent).
+do $$
+begin
+  if exists (select 1 from pg_extension where extname = 'pg_cron') then
+    perform cron.schedule(
+      'nightly-room-charges',
+      '0 1 * * *',
+      $$select post_nightly_room_charges(current_date)$$
+    );
+  else
+    raise notice 'pg_cron not enabled: nightly schedule skipped. Enable Database -> Extensions -> pg_cron, then re-run this file.';
+  end if;
+exception when others then
+  raise notice 'nightly schedule not registered (%). The function still works manually.', sqlerrm;
+end $$;
 
 -- Manual run / backfill, e.g. for yesterday:
 --   select post_nightly_room_charges(current_date - 1);

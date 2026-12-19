@@ -28,7 +28,7 @@ class IdScanService {
     return result.text;
   }
 
-  void dispose() => _recognizer.close();
+  Future<void> dispose() => _recognizer.close();
 
   /// Parse raw OCR text into a [ParsedId]. Returns null if no known ID found.
   ParsedId? parse(String text) {
@@ -41,7 +41,9 @@ class IdScanService {
         type: 'pan',
         number: pan.group(0)!,
         masked: mask(pan.group(0)!),
-        name: _guessName(flat, exclude: pan.group(0)!),
+        // _guessName splits on newlines — pass the original multi-line text,
+        // not the flattened single line (which would never match per-line).
+        name: _guessName(text, exclude: pan.group(0)!),
       );
     }
 
@@ -53,7 +55,7 @@ class IdScanService {
         type: 'aadhaar',
         number: digits,
         masked: 'XXXX XXXX ${digits.substring(8)}',
-        name: _guessName(flat),
+        name: _guessName(text),
         dob: _match(r'\b\d{2}/\d{2}/\d{4}\b', flat),
       );
     }

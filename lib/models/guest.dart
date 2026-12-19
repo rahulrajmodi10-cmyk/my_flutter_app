@@ -55,6 +55,8 @@ class Guest {
         'id_number_masked': idNumberMasked,
         'id_image_url': idImageUrl,
         'photo_url': photoUrl,
-        'consent_at': consentAt?.toIso8601String(),
+        // toUtc(): Postgres stores timestamptz in UTC; a naive local ISO
+        // string would be stored shifted by the device offset (e.g. +5:30).
+        'consent_at': consentAt?.toUtc().toIso8601String(),
       };
 }

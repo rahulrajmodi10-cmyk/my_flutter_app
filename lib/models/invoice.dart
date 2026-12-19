@@ -2,6 +2,10 @@
 class GstInvoice {
   final String number;
   final String fy;
+
+  /// When the invoice was issued (from the DB row) — the PDF must show this
+  /// date, not the regeneration date.
+  final DateTime issuedAt;
   final double taxable;
   final double cgst;
   final double sgst;
@@ -12,6 +16,7 @@ class GstInvoice {
   const GstInvoice({
     required this.number,
     required this.fy,
+    required this.issuedAt,
     required this.taxable,
     required this.cgst,
     required this.sgst,

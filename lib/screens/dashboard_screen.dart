@@ -20,7 +20,17 @@ class DashboardScreen extends ConsumerWidget {
         actions: [
           IconButton(onPressed: () => context.push('/settings'), icon: const Icon(Icons.settings)),
           IconButton(
-            onPressed: () => ref.read(authControllerProvider).signOut(),
+            onPressed: () async {
+              try {
+                await ref.read(authControllerProvider).signOut();
+              } catch (e) {
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('Sign-out failed: $e')),
+                  );
+                }
+              }
+            },
             icon: const Icon(Icons.logout),
           ),
         ],
@@ -29,10 +39,12 @@ class DashboardScreen extends ConsumerWidget {
         data: (rooms) {
           final occupied = rooms.where((r) => r.room.status == 'occupied').length;
           final today = DateTime.now();
-          final todaysIn = bookings.asData?.value
-                  .where((b) => b.checkIn.year == today.year && b.checkIn.month == today.month && b.checkIn.day == today.day)
-                  .length ??
-              0;
+          // Loading/error must not masquerade as "0 arrivals".
+          final todaysIn = bookings.when(
+            data: (list) => '${list.where((b) => b.checkIn.year == today.year && b.checkIn.month == today.month && b.checkIn.day == today.day).length}',
+            loading: () => '…',
+            error: (_, _) => '!',
+          );
           return GridView.count(
             crossAxisCount: 4,
             padding: const EdgeInsets.all(16),
@@ -42,8 +54,8 @@ class DashboardScreen extends ConsumerWidget {
               _StatCard('Occupancy', '${rooms.isEmpty ? 0 : (occupied / rooms.length * 100).toStringAsFixed(0)}%', Icons.pie_chart),
               _StatCard("Today's arrivals", '$todaysIn', Icons.flight_land),
               _StatCard('New booking', '+', Icons.add_box, onTap: () => context.push('/bookings/new')),
-              _StatCard('Guests', '…', Icons.people, onTap: () => context.go('/guests')),
-              _StatCard('Payments', '₹', Icons.payments, onTap: () => context.go('/payments')),
+              _StatCard('Guests', '›', Icons.people, onTap: () => context.go('/guests')),
+              _StatCard('Payments', '›', Icons.payments, onTap: () => context.go('/payments')),
               _StatCard('Reports', '📊', Icons.bar_chart, onTap: () => context.go('/reports')),
             ],
           );

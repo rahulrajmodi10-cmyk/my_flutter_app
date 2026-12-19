@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
 import '../providers/auth_provider.dart';
 
@@ -15,6 +14,9 @@ class GuestsScreen extends ConsumerWidget {
       body: FutureBuilder(
         future: db.client.from('guest').select().order('created_at', ascending: false).limit(100),
         builder: (context, snap) {
+          if (snap.hasError) {
+            return Center(child: Text('Error loading guests: ${snap.error}'));
+          }
           if (!snap.hasData) return const Center(child: CircularProgressIndicator());
           final rows = (snap.data as List).cast<Map<String, dynamic>>();
           return ListView.builder(
@@ -31,10 +33,8 @@ class GuestsScreen extends ConsumerWidget {
           );
         },
       ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: () => context.push('/scan-id'),
-        child: const Icon(Icons.document_scanner),
-      ),
+      // No scan FAB here: scanned details are saved via the booking form
+      // (Scan ID -> guest record). This screen is a read-only guest list.
     );
   }
 }

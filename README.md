@@ -41,7 +41,7 @@ flutter run -d windows --dart-define=...   # or macos / linux
 ## Building an APK
 
 - On a normal x86_64 machine: `flutter build apk --debug` (or `--release` with a
-  keystore). CI does this automatically — see `docs/ci-workflow.yml`
+  keystore). CI does this automatically — see `.github/workflows/build.yml`
   (artifacts: `gphms-apk-debug`, `gphms-web`).
 - On arm64-only devices (e.g. Android/Termux): verified working via **box64**
   shims around the x86_64 SDK/NDK binaries — `flutter build apk --debug` produced

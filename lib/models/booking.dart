@@ -25,7 +25,13 @@ class Booking {
     required this.status,
   });
 
-  int get nights => checkOut.difference(checkIn).inDays;
+  /// Whole nights between the calendar dates (time-of-day ignored, so a
+  /// 15:00 check-in / 00:00 next-day checkout still counts as 1 night).
+  int get nights {
+    final i = DateTime.utc(checkIn.year, checkIn.month, checkIn.day);
+    final o = DateTime.utc(checkOut.year, checkOut.month, checkOut.day);
+    return o.difference(i).inDays;
+  }
 
   factory Booking.fromJson(Map<String, dynamic> json) => Booking(
         id: json['id'] as String,

@@ -9,12 +9,14 @@ final roomsProvider = StreamProvider<List<Room>>((ref) {
   return ref.watch(dbProvider).roomsStream();
 });
 
-final categoriesProvider = FutureProvider<List<RoomCategory>>((ref) {
-  return ref.watch(dbProvider).roomCategories();
+// Realtime streams (not one-shot futures) so categories/extras added on
+// another device appear live instead of only after an app restart.
+final categoriesProvider = StreamProvider<List<RoomCategory>>((ref) {
+  return ref.watch(dbProvider).roomCategoriesStream();
 });
 
-final extrasProvider = FutureProvider<List<ExtraItem>>((ref) {
-  return ref.watch(dbProvider).extraItems();
+final extrasProvider = StreamProvider<List<ExtraItem>>((ref) {
+  return ref.watch(dbProvider).extraItemsStream();
 });
 
 final activeBookingsProvider = StreamProvider<List<Booking>>((ref) {
@@ -29,20 +31,26 @@ const _fallbackCategory = RoomCategory(
   gstRate: 12,
 );
 
-/// Rooms joined with their category for display; re-emits on every realtime change.
-final roomBoardProvider = StreamProvider<List<RoomWithCategory>>((ref) async* {
-  final cats = await ref.watch(categoriesProvider.future);
-  await for (final rooms in ref.watch(dbProvider).roomsStream()) {
-    yield rooms
+/// Rooms joined with their category for display. Derived from the latest
+/// rooms + categories streams, so it re-emits whenever either changes
+/// (previously it snapshot categories once and opened a second rooms
+/// subscription). Unknown categories fall back to the placeholder — never
+/// to some other room's category (`cats.first` showed wrong names/prices).
+final roomBoardProvider = Provider<AsyncValue<List<RoomWithCategory>>>((ref) {
+  final rooms = ref.watch(roomsProvider);
+  final cats = ref.watch(categoriesProvider);
+  return rooms.map((roomList) {
+    final catList = cats.asData?.value ?? const <RoomCategory>[];
+    return roomList
         .map((r) => RoomWithCategory(
               room: r,
-              category: cats.isEmpty
-                  ? _fallbackCategory
-                  : cats.firstWhere((c) => c.id == r.categoryId,
-                      orElse: () => cats.first),
+              category: catList.firstWhere(
+                (c) => c.id == r.categoryId,
+                orElse: () => _fallbackCategory,
+              ),
             ))
         .toList();
-  }
+  });
 });
 
 class RoomWithCategory {

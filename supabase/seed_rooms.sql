@@ -11,7 +11,7 @@ insert into room_category (name, base_price, sac_code, gst_rate) values
   ('Deluxe',         2500, '996331', 12),
   ('Suite',          4500, '996331', 12),
   ('Premium Suite',  8000, '996331', 18)   -- > ₹7,500/night => 18%
-on conflict do nothing;
+on conflict (name) do nothing;
 
 -- ---------------------------------------------------------------------------
 -- Billable extras (edit prices / SAC / GST as needed)
@@ -22,7 +22,7 @@ insert into extra_item (name, price, sac_code, gst_rate) values
   ('Laundry',            300, '999794', 18),
   ('Parking',            100, '99773',  18),
   ('Airport pickup',     800, '9969',   5)
-on conflict do nothing;
+on conflict (name) do nothing;
 
 -- ---------------------------------------------------------------------------
 -- 32 rooms, 3 floors:

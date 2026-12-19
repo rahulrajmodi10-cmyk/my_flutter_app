@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -34,15 +35,30 @@ class GphmsApp extends ConsumerWidget {
 }
 
 final routerProvider = Provider<GoRouter>((ref) {
-  final authState = ref.watch(authStateProvider);
+  // ONE router for the app's lifetime. (Previously ref.watch(authState)
+  // rebuilt a new GoRouter on every auth emission — including periodic
+  // token refreshes — resetting navigation to /login -> /dashboard and
+  // leaking the old router.) Redirects are re-evaluated via
+  // refreshListenable whenever auth or the staff profile changes.
+  final refresh = ValueNotifier<int>(0);
+  ref.listen(authStateProvider, (_, _) => refresh.value++);
+  ref.listen(staffProvider, (_, _) => refresh.value++);
+  ref.onDispose(refresh.dispose);
 
-  return GoRouter(
+  final router = GoRouter(
+    refreshListenable: refresh,
     initialLocation: '/login',
     redirect: (context, state) {
-      final loggedIn = authState.valueOrNull?.session != null;
+      final staffAsync = ref.read(staffProvider);
       final goingToLogin = state.matchedLocation == '/login';
-      if (!loggedIn && !goingToLogin) return '/login';
-      if (loggedIn && goingToLogin) return '/dashboard';
+      // Still resolving session/profile: stay put (no bounce, no flicker).
+      if (staffAsync.isLoading && !staffAsync.hasValue) return null;
+      if (staffAsync.hasError) return null; // screens surface their own errors
+      // Gate on an actual staff profile, not merely a Supabase session:
+      // non-staff/revoked accounts belong on the login screen.
+      final signedIn = staffAsync.asData?.value != null;
+      if (!signedIn && !goingToLogin) return '/login';
+      if (signedIn && goingToLogin) return '/dashboard';
       return null;
     },
     routes: [
@@ -68,4 +84,6 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/settings', builder: (c, s) => const SettingsScreen()),
     ],
   );
+  ref.onDispose(router.dispose);
+  return router;
 });

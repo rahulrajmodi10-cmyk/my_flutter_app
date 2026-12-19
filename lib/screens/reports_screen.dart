@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 
 import '../providers/auth_provider.dart';
 import '../providers/rooms_provider.dart';
@@ -14,8 +13,11 @@ class ReportsScreen extends ConsumerWidget {
     final db = ref.watch(dbProvider);
     final board = ref.watch(roomBoardProvider);
     final inr = NumberFormat.currency(locale: 'en_IN', symbol: '₹');
-    final today = DateTime.now();
-    final todayStr = DateFormat('yyyy-MM-dd').format(today);
+    // Local-day bounds as UTC ISO timestamps. Bare 'yyyy-MM-dd' strings were
+    // compared at the DB session's (UTC) midnight, shifting "today" by hours.
+    final now = DateTime.now();
+    final startOfDay = DateTime(now.year, now.month, now.day).toUtc();
+    final endOfDay = startOfDay.add(const Duration(days: 1));
 
     return Scaffold(
       appBar: AppBar(title: const Text('Reports')),
@@ -32,22 +34,33 @@ class ReportsScreen extends ConsumerWidget {
               );
             },
             loading: () => const LinearProgressIndicator(),
-            error: (_, _) => const SizedBox.shrink(),
+            error: (e, _) => ListTile(
+              leading: const Icon(Icons.hotel),
+              title: const Text('Current occupancy'),
+              trailing: Text('Error: $e'),
+            ),
           ),
           FutureBuilder(
             future: db.client
                 .from('payment')
                 .select('amount, paid_at')
-                .gte('paid_at', todayStr)
-                .lt('paid_at', DateFormat('yyyy-MM-dd').format(today.add(const Duration(days: 1)))),
+                .gte('paid_at', startOfDay.toIso8601String())
+                .lt('paid_at', endOfDay.toIso8601String()),
             builder: (c, snap) {
+              if (snap.hasError) {
+                return ListTile(
+                  leading: const Icon(Icons.payments),
+                  title: const Text("Today's sales"),
+                  trailing: Text('Error: ${snap.error}'),
+                );
+              }
               final total = snap.hasData
                   ? (snap.data as List).fold<double>(0, (s, p) => s + (p['amount'] as num).toDouble())
                   : 0.0;
               return ListTile(
                 leading: const Icon(Icons.payments),
                 title: const Text("Today's sales"),
-                trailing: Text(inr.format(total)),
+                trailing: Text(snap.hasData ? inr.format(total) : '…'),
               );
             },
           ),
@@ -59,7 +72,9 @@ class ReportsScreen extends ConsumerWidget {
             builder: (c, snap) => ListTile(
               leading: const Icon(Icons.bed),
               title: const Text('In-house now'),
-              trailing: Text('${snap.hasData ? (snap.data as List).length : 0}'),
+              trailing: Text(snap.hasError
+                  ? 'Error'
+                  : '${snap.hasData ? (snap.data as List).length : '…'}'),
             ),
           ),
         ],

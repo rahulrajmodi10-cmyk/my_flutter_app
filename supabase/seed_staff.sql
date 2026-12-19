@@ -1,70 +1,32 @@
--- gphms — seed staff accounts
--- Run AFTER schema.sql in the Supabase SQL editor (runs as the postgres role,
--- which may insert into auth.users).
+-- gphms — staff accounts
+-- Run AFTER schema.sql.
 --
 -- Login in the app = staff email + PIN, where the PIN *is* the Supabase Auth
 -- password (see lib/services/db_service.dart signInWithPin).
 --
--- ⚠ Change the PINs below before running in production, and keep them secret —
--- anyone with email+PIN gets that staff member's access (RLS applies by role).
+-- IMPORTANT: create the auth user via Supabase (NOT by inserting into
+-- auth.users directly — that breaks GoTrue sign-in):
+--   dashboard -> Authentication -> Add user -> tick "Auto-confirm user"
+--   (or POST /auth/v1/signup with the anon key; note: passwords must be >= 6
+--    chars, so use a 6-digit PIN)
+-- Then attach the staff profile row (role controls access — see RLS):
 
-insert into auth.users (
-  instance_id,
-  id,
-  aud,
-  role,
-  email,
-  encrypted_password,
-  email_confirmed_at,
-  raw_app_meta_data,
-  raw_user_meta_data,
-  created_at,
-  updated_at
-)
-values
-  (
-    '00000000-0000-0000-0000-000000000000',
-    gen_random_uuid(),
-    'authenticated',
-    'authenticated',
-    'goldenpalacejdp@gmail.com',                      -- ← change
-    crypt('1234', gen_salt('bf')),             -- ← change PIN
-    now(),
-    '{"provider":"email","providers":["email"]}',
-    '{}',
-    now(),
-    now()
-  ),
-  (
-    '00000000-0000-0000-0000-000000000000',
-    gen_random_uuid(),
-    'authenticated',
-    'authenticated',
-    'goldenpalacejdp+desk@gmail.com',                  -- ← change
-    crypt('5678', gen_salt('bf')),             -- ← change PIN
-    now(),
-    '{"provider":"email","providers":["email"]}',
-    '{}',
-    now(),
-    now()
-  )
-on conflict (email) do nothing
-returning id, email;
+-- Golden Palace, Jagdalpur accounts (PIN = Auth password, min 6 chars):
+--   admin        goldenpalacejdp@gmail.com      PIN 123400
+--   receptionist goldenpalacejdp+desk@gmail.com PIN 567800
 
--- Attach the staff profile rows (role controls what they can do — see RLS).
--- If you re-run, look up the ids from auth.users / staff first.
 insert into staff (id, name, email, role)
-select u.id, 'Owner / Admin', 'goldenpalacejdp@gmail.com', 'admin'
+select u.id, 'Owner / Admin', u.email, 'admin'
 from auth.users u where u.email = 'goldenpalacejdp@gmail.com'
 on conflict (email) do nothing;
 
 insert into staff (id, name, email, role)
-select u.id, 'Front Desk', 'goldenpalacejdp+desk@gmail.com', 'receptionist'
+select u.id, 'Front Desk', u.email, 'receptionist'
 from auth.users u where u.email = 'goldenpalacejdp+desk@gmail.com'
 on conflict (email) do nothing;
 
--- To add more staff later: Supabase dashboard -> Authentication -> Add user
--- (email + password = their PIN), then run:
+-- To add more staff later:
+--   dashboard -> Authentication -> Add user (auto-confirm), then:
 --   insert into staff (id, name, email, role)
 --   select id, 'Name', 'email@gmail.com', 'receptionist' from auth.users
 --   where email = 'email@gmail.com';

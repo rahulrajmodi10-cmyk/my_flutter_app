@@ -40,7 +40,7 @@ on conflict (id) do nothing;
 -- ---------------------------------------------------------------------------
 create table if not exists room_category (
   id uuid primary key default gen_random_uuid(),
-  name text not null,
+  name text not null unique,
   base_price numeric(10, 2) not null,
   sac_code text not null default '996331',   -- hotel accommodation
   gst_rate numeric(5, 2) not null default 12, -- 12% <= ₹7500/night, else 18%
@@ -49,12 +49,20 @@ create table if not exists room_category (
 
 create table if not exists extra_item (
   id uuid primary key default gen_random_uuid(),
-  name text not null,
+  name text not null unique,
   price numeric(10, 2) not null,
   sac_code text not null default '996331',
   gst_rate numeric(5, 2) not null default 5,
   created_at timestamptz not null default now()
 );
+
+-- Re-runs on an existing database: enforce unique catalog names so seed
+-- scripts stay idempotent (fails loudly if duplicates already exist --
+-- delete the duplicates first, then re-run).
+alter table room_category drop constraint if exists room_category_name_key;
+alter table room_category add constraint room_category_name_key unique (name);
+alter table extra_item drop constraint if exists extra_item_name_key;
+alter table extra_item add constraint extra_item_name_key unique (name);
 
 -- ---------------------------------------------------------------------------
 -- Rooms
@@ -139,15 +147,34 @@ create table if not exists charge (
   posted_by uuid references staff (id)
 );
 
+create sequence if not exists payment_receipt_seq;
+
 create table if not exists payment (
   id uuid primary key default gen_random_uuid(),
   folio_id uuid not null references folio (id),
   amount numeric(10, 2) not null,
   method text not null check (method in ('cash', 'card', 'upi', 'bank')),
-  receipt_no int not null,
+  -- server-allocated atomically by the sequence (never max+1 in the app,
+  -- which races across devices); unique so duplicates can never persist
+  receipt_no int not null default nextval('payment_receipt_seq') unique,
   paid_at timestamptz not null default now(),
   received_by uuid references staff (id)
 );
+
+-- Re-runs on an existing database: attach the sequence default, start it
+-- past any receipts already issued, and enforce uniqueness.
+do $$
+declare
+  v_max int;
+begin
+  select coalesce(max(receipt_no), 0) into v_max from payment;
+  if v_max > 0 then
+    perform setval('payment_receipt_seq', v_max);
+  end if;
+end $$;
+alter table payment alter column receipt_no set default nextval('payment_receipt_seq');
+alter table payment drop constraint if exists payment_receipt_no_key;
+alter table payment add constraint payment_receipt_no_key unique (receipt_no);
 
 -- ---------------------------------------------------------------------------
 -- Invoices (GST) + atomic numbering
@@ -159,7 +186,7 @@ create table if not exists invoice_series (
 
 create table if not exists invoice (
   id uuid primary key default gen_random_uuid(),
-  folio_id uuid not null references folio (id),
+  folio_id uuid not null unique references folio (id),  -- one invoice per folio
   number text not null unique,           -- INV-2026-27-0001
   fy text not null,
   issued_at timestamptz not null default now(),
@@ -172,8 +199,15 @@ create table if not exists invoice (
   irn text                               -- e-invoice IRN, only if turnover > ₹5 Cr
 );
 
+-- Re-runs on an existing database: one invoice per folio (fails loudly if
+-- duplicate invoices already exist -- cancel/delete them first, then re-run).
+alter table invoice drop constraint if exists invoice_folio_id_key;
+alter table invoice add constraint invoice_folio_id_key unique (folio_id);
+
+-- SECURITY DEFINER: invoice_series has RLS enabled with no direct-access
+-- policy, so only this definer function (owned by postgres) may touch it.
 create or replace function next_invoice_number(p_fy text, p_prefix text)
-returns text language plpgsql as $$
+returns text language plpgsql security definer set search_path = public, pg_temp as $$
 declare
   n int;
 begin
@@ -183,6 +217,44 @@ begin
   return p_prefix || '-' || p_fy || '-' || lpad(n::text, 4, '0');
 end;
 $$;
+
+revoke execute on function next_invoice_number(text, text) from public, anon;
+grant execute on function next_invoice_number(text, text) to authenticated;
+
+-- Atomic invoice issuance: fails if the folio already has an invoice,
+-- allocates the next number and inserts the invoice in one transaction,
+-- so a folio can never get two GST invoices and numbers are never burned
+-- by a failed save. The PDF (which prints the number) is generated and
+-- attached afterwards via update on invoice (pdf_url).
+create or replace function issue_invoice(
+  p_folio_id uuid,
+  p_fy text,
+  p_prefix text,
+  p_taxable numeric,
+  p_cgst numeric,
+  p_sgst numeric,
+  p_igst numeric,
+  p_total numeric
+) returns invoice
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_number text;
+  v_invoice invoice;
+begin
+  if exists (select 1 from invoice where folio_id = p_folio_id) then
+    raise exception 'folio % already has an invoice', p_folio_id
+      using errcode = 'unique_violation';
+  end if;
+  v_number := next_invoice_number(p_fy, p_prefix);
+  insert into invoice (folio_id, number, fy, taxable, cgst, sgst, igst, total)
+  values (p_folio_id, v_number, p_fy, p_taxable, p_cgst, p_sgst, p_igst, p_total)
+  returning * into v_invoice;
+  return v_invoice;
+end;
+$$;
+
+revoke execute on function issue_invoice(uuid, text, text, numeric, numeric, numeric, numeric, numeric) from public, anon;
+grant execute on function issue_invoice(uuid, text, text, numeric, numeric, numeric, numeric, numeric) to authenticated;
 
 -- ---------------------------------------------------------------------------
 -- Audit log
@@ -197,7 +269,11 @@ create table if not exists audit_log (
   at timestamptz not null default now()
 );
 
-create or replace function log_audit() returns trigger language plpgsql as $$
+-- SECURITY DEFINER: the trigger runs as the owner, so its insert into
+-- audit_log is not blocked by the audit_log RLS policy (without this, every
+-- insert into guest / booking / payment fails with "violates row-level
+-- security policy for table audit_log").
+create or replace function log_audit() returns trigger language plpgsql security definer set search_path = public, pg_temp as $$
 begin
   insert into audit_log (staff_id, action, entity, entity_id, details)
   values (auth.uid(), tg_op, tg_table_name, coalesce(new.id::text, old.id::text), to_jsonb(coalesce(new, old)));
@@ -214,18 +290,29 @@ for each row execute function log_audit();
 drop trigger if exists audit_guest on guest;
 create trigger audit_guest after insert or update on guest
 for each row execute function log_audit();
+drop trigger if exists audit_staff on staff;
+create trigger audit_staff after insert or update or delete on staff
+for each row execute function log_audit();
 
 -- ---------------------------------------------------------------------------
 -- Realtime publication (live room board on all devices)
 -- ---------------------------------------------------------------------------
 do $$
+declare
+  tbl text;
 begin
-  if not exists (
-    select 1 from pg_publication_tables
-    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'room'
-  ) then
-    alter publication supabase_realtime add table room, booking, folio, charge, payment;
+  if not exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
+    create publication supabase_realtime;
   end if;
+  -- Add each table individually so a partial publication is repaired on re-run.
+  foreach tbl in array array['room', 'booking', 'folio', 'charge', 'payment', 'room_category', 'extra_item', 'guest'] loop
+    if not exists (
+      select 1 from pg_publication_tables
+      where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = tbl
+    ) then
+      execute format('alter publication supabase_realtime add table public.%I', tbl);
+    end if;
+  end loop;
 end $$;
 
 -- ---------------------------------------------------------------------------
@@ -242,20 +329,31 @@ alter table folio enable row level security;
 alter table charge enable row level security;
 alter table payment enable row level security;
 alter table invoice enable row level security;
+alter table invoice_series enable row level security;  -- no policy: service-role/definer only
 alter table audit_log enable row level security;
 
-create or replace function is_staff() returns boolean language sql stable as $$
-  select exists (select 1 from staff where id = auth.uid());
+-- SECURITY DEFINER so these bypass RLS on staff (avoids infinite recursion:
+-- the staff policy itself calls is_staff()).
+create or replace function is_staff() returns boolean language sql stable security definer as $$
+  select exists (select 1 from public.staff where id = auth.uid());
 $$;
 
-create or replace function is_admin() returns boolean language sql stable as $$
-  select exists (select 1 from staff where id = auth.uid() and role = 'admin');
+create or replace function is_admin() returns boolean language sql stable security definer as $$
+  select exists (select 1 from public.staff where id = auth.uid() and role = 'admin');
 $$;
 
 -- Any authenticated staff member can read; writes restricted per table below.
+-- Staff rows: any signed-in staff can read, only admins add/change/remove
+-- (a receptionist must not be able to promote themselves or delete admins).
 drop policy if exists p on staff;
 drop policy if exists p on staff;
-create policy p on staff for all using (is_staff()) with check (is_staff());
+create policy p on staff for select using (is_staff());
+drop policy if exists p_admin on staff;
+create policy p_admin on staff for insert with check (is_admin());
+drop policy if exists p_admin_update on staff;
+create policy p_admin_update on staff for update using (is_admin()) with check (is_admin());
+drop policy if exists p_admin_delete on staff;
+create policy p_admin_delete on staff for delete using (is_admin());
 drop policy if exists p on property;
 drop policy if exists p on property;
 create policy p on property for select using (is_staff());
@@ -290,15 +388,32 @@ create policy p on folio for all using (is_staff()) with check (is_staff());
 drop policy if exists p on charge;
 drop policy if exists p on charge;
 create policy p on charge for all using (is_staff()) with check (is_staff());
+-- Payments and invoices are financial records: staff may read/post them,
+-- only admins may delete them (corrections via reversal rows, not deletes).
 drop policy if exists p on payment;
 drop policy if exists p on payment;
-create policy p on payment for all using (is_staff()) with check (is_staff());
+create policy p on payment for select using (is_staff());
+drop policy if exists p_ins on payment;
+create policy p_ins on payment for insert with check (is_staff());
+drop policy if exists p_upd on payment;
+create policy p_upd on payment for update using (is_staff()) with check (is_staff());
+drop policy if exists p_admin_del on payment;
+create policy p_admin_del on payment for delete using (is_admin());
 drop policy if exists p on invoice;
 drop policy if exists p on invoice;
-create policy p on invoice for all using (is_staff()) with check (is_staff());
+create policy p on invoice for select using (is_staff());
+drop policy if exists p_ins on invoice;
+create policy p_ins on invoice for insert with check (is_staff());
+drop policy if exists p_upd on invoice;
+create policy p_upd on invoice for update using (is_staff()) with check (is_staff());
+drop policy if exists p_admin_del on invoice;
+create policy p_admin_del on invoice for delete using (is_admin());
 drop policy if exists p on audit_log;
 drop policy if exists p on audit_log;
 create policy p on audit_log for select using (is_staff());
+-- staff may append audit rows (the trigger itself runs as security definer)
+drop policy if exists p_insert on audit_log;
+create policy p_insert on audit_log for insert with check (is_staff());
 drop policy if exists p_admin_del on audit_log;
 create policy p_admin_del on audit_log for delete using (is_admin());
 
@@ -308,3 +423,15 @@ create policy p_admin_del on audit_log for delete using (is_admin());
 --   insert into storage.buckets (id, name, public) values ('guest-photos', 'guest-photos', false);
 --   insert into storage.buckets (id, name, public) values ('invoices', 'invoices', false);
 -- Policies: staff can upload/read their own files; admin can delete.
+-- (See gphms_sql/5_storage.sql for the storage.objects policies.)
+
+-- ---------------------------------------------------------------------------
+-- Grants: the authenticated role needs table privileges; the RLS policies
+-- above then decide what each row operation may do. invoice_series is
+-- excluded: RLS is enabled there with no policy, and only the SECURITY
+-- DEFINER invoice functions may touch it.
+-- ---------------------------------------------------------------------------
+grant usage on schema public to authenticated;
+grant all on all tables in schema public to authenticated;
+grant all on all sequences in schema public to authenticated;
+revoke all on table invoice_series from authenticated;
