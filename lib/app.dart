@@ -18,6 +18,7 @@ import 'screens/rooms_admin_screen.dart';
 import 'screens/scan_id_screen.dart';
 import 'screens/settings_screen.dart';
 import 'screens/staff_admin_screen.dart';
+import 'widgets/exit_guard.dart';
 
 class GphmsApp extends ConsumerWidget {
   const GphmsApp({super.key});
@@ -65,33 +66,33 @@ final routerProvider = Provider<GoRouter>((ref) {
       return null;
     },
     routes: [
-      GoRoute(path: '/login', builder: (c, s) => const LoginScreen()),
-      GoRoute(path: '/dashboard', builder: (c, s) => const DashboardScreen()),
-      GoRoute(path: '/rooms', builder: (c, s) => const RoomBoardScreen()),
-      GoRoute(path: '/rooms-admin', builder: (c, s) => const RoomsAdminScreen()),
-      GoRoute(path: '/extras-admin', builder: (c, s) => const ExtrasAdminScreen()),
-      GoRoute(path: '/staff-admin', builder: (c, s) => const StaffAdminScreen()),
+      GoRoute(path: '/login', builder: (c, s) => const ExitGuard(child: LoginScreen())),
+      GoRoute(path: '/dashboard', builder: (c, s) => const ExitGuard(child: DashboardScreen())),
+      GoRoute(path: '/rooms', builder: (c, s) => const ExitGuard(child: RoomBoardScreen())),
+      GoRoute(path: '/rooms-admin', builder: (c, s) => const ExitGuard(child: RoomsAdminScreen())),
+      GoRoute(path: '/extras-admin', builder: (c, s) => const ExitGuard(child: ExtrasAdminScreen())),
+      GoRoute(path: '/staff-admin', builder: (c, s) => const ExitGuard(child: StaffAdminScreen())),
       GoRoute(
         path: '/bookings/new',
         builder: (c, s) {
           final roomId = s.uri.queryParameters['roomId'];
-          return BookingFormScreen(preselectedRoomId: roomId);
+          return ExitGuard(child: BookingFormScreen(preselectedRoomId: roomId));
         },
       ),
       GoRoute(
         path: '/folio/:id',
-        builder: (c, s) => FolioScreen(folioId: s.pathParameters['id']!),
+        builder: (c, s) => ExitGuard(child: FolioScreen(folioId: s.pathParameters['id']!)),
       ),
-      GoRoute(path: '/scan-id', builder: (c, s) => const ScanIdScreen()),
-      GoRoute(path: '/guests', builder: (c, s) => const GuestsScreen()),
+      GoRoute(path: '/scan-id', builder: (c, s) => const ExitGuard(child: ScanIdScreen())),
+      GoRoute(path: '/guests', builder: (c, s) => const ExitGuard(child: GuestsScreen())),
       GoRoute(
         path: '/guests/:id',
-        builder: (c, s) => GuestDetailScreen(guestId: s.pathParameters['id']!),
+        builder: (c, s) => ExitGuard(child: GuestDetailScreen(guestId: s.pathParameters['id']!)),
       ),
-      GoRoute(path: '/payments', builder: (c, s) => const PaymentsScreen()),
-      GoRoute(path: '/reports', builder: (c, s) => const ReportsScreen()),
-      GoRoute(path: '/audit-log', builder: (c, s) => const AuditLogScreen()),
-      GoRoute(path: '/settings', builder: (c, s) => const SettingsScreen()),
+      GoRoute(path: '/payments', builder: (c, s) => const ExitGuard(child: PaymentsScreen())),
+      GoRoute(path: '/reports', builder: (c, s) => const ExitGuard(child: ReportsScreen())),
+      GoRoute(path: '/audit-log', builder: (c, s) => const ExitGuard(child: AuditLogScreen())),
+      GoRoute(path: '/settings', builder: (c, s) => const ExitGuard(child: SettingsScreen())),
     ],
   );
   ref.onDispose(router.dispose);
