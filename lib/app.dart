@@ -18,6 +18,7 @@ import 'screens/rooms_admin_screen.dart';
 import 'screens/scan_id_screen.dart';
 import 'screens/settings_screen.dart';
 import 'screens/staff_admin_screen.dart';
+import 'theme/app_theme.dart';
 import 'widgets/exit_guard.dart';
 
 class GphmsApp extends ConsumerWidget {
@@ -29,10 +30,7 @@ class GphmsApp extends ConsumerWidget {
     return MaterialApp.router(
       title: 'gphms',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.indigo),
-        useMaterial3: true,
-      ),
+      theme: AppTheme.light,
       routerConfig: router,
     );
   }

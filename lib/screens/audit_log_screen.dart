@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../providers/auth_provider.dart';
+import '../theme/app_theme.dart';
+import '../widgets/ui_kit.dart';
 
 /// Read-only audit trail (admin only — the `audit_log` RLS policy restricts
 /// reads to admins).
@@ -20,11 +22,10 @@ class AuditLogScreen extends ConsumerWidget {
     if (!isAdmin) {
       return Scaffold(
         appBar: AppBar(title: const Text('Audit log')),
-        body: const Center(
-          child: Padding(
-            padding: EdgeInsets.all(24),
-            child: Text('Admin rights are needed to view the audit log.'),
-          ),
+        body: const AppEmptyState(
+          icon: Icons.lock_outline_rounded,
+          title: 'Admin only',
+          message: 'Admin rights are needed to view the audit log.',
         ),
       );
     }
@@ -35,28 +36,28 @@ class AuditLogScreen extends ConsumerWidget {
         future: db.auditLog(),
         builder: (context, snap) {
           if (snap.connectionState != ConnectionState.done) {
-            return const Center(child: CircularProgressIndicator());
+            return const AppLoading(label: 'Loading audit trail…');
           }
           if (snap.hasError) {
-            return Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Text('Could not load the audit log:\n${snap.error}'),
-              ),
-            );
+            return AppErrorState(message: 'Could not load the audit log:\n${snap.error}');
           }
           final rows = snap.data ?? [];
           if (rows.isEmpty) {
-            return const Center(child: Text('No audit entries yet.'));
+            return const AppEmptyState(
+              icon: Icons.history_rounded,
+              title: 'No audit entries yet',
+              message: 'Changes to guests, bookings and payments will appear here.',
+            );
           }
           final fmt = DateFormat('dd-MM-yyyy HH:mm');
           return ListView.separated(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
             itemCount: rows.length,
-            separatorBuilder: (_, _) => const Divider(height: 1),
+            separatorBuilder: (_, _) => const SizedBox(height: 10),
             itemBuilder: (context, i) {
               final r = rows[i];
               final details = r['details'];
+              final action = (r['action'] as String? ?? '?').toUpperCase();
               final who = r['staff_id'] == null
                   ? 'system'
                   : '${String.fromCharCodes(r['staff_id'].toString().codeUnits.take(8))}…';
@@ -67,14 +68,67 @@ class AuditLogScreen extends ConsumerWidget {
                       : (details is Map && details['number'] != null
                           ? '${details['number']}'
                           : ''));
-              return ListTile(
-                dense: true,
-                leading: Icon(_iconFor(r['action'] as String?)),                title: Text(
-                  '${(r['action'] as String? ?? '?').toUpperCase()} ${r['entity']}'
-                  '${summary.isEmpty ? '' : ' — $summary'}',
-                ),
-                subtitle: Text(
-                  '$who  •  ${fmt.format(DateTime.parse(r['at'] as String).toLocal())}',
+              final color = _colorFor(action);
+              return Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: color.withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Icon(_iconFor(action), color: color, size: 19),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                StatusPill(label: action, color: color),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    '${r['entity']}${summary.isEmpty ? '' : ' — $summary'}',
+                                    style: const TextStyle(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppColors.navy,
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            Row(
+                              children: [
+                                const Icon(Icons.person_outline_rounded,
+                                    size: 13, color: AppColors.textMuted),
+                                const SizedBox(width: 4),
+                                Expanded(
+                                  child: Text(
+                                    '$who  •  ${fmt.format(DateTime.parse(r['at'] as String).toLocal())}',
+                                    style: const TextStyle(
+                                      fontSize: 11.5,
+                                      color: AppColors.textMuted,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               );
             },
@@ -87,13 +141,26 @@ class AuditLogScreen extends ConsumerWidget {
   IconData _iconFor(String? action) {
     switch (action) {
       case 'INSERT':
-        return Icons.add_circle_outline;
+        return Icons.add_circle_outline_rounded;
       case 'UPDATE':
         return Icons.edit_outlined;
       case 'DELETE':
-        return Icons.delete_outline;
+        return Icons.delete_outline_rounded;
       default:
-        return Icons.history;
+        return Icons.history_rounded;
+    }
+  }
+
+  Color _colorFor(String? action) {
+    switch (action) {
+      case 'INSERT':
+        return AppColors.success;
+      case 'UPDATE':
+        return AppColors.info;
+      case 'DELETE':
+        return AppColors.danger;
+      default:
+        return AppColors.textMuted;
     }
   }
 }

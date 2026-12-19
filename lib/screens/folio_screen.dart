@@ -12,7 +12,9 @@ import '../models/guest.dart';
 import '../providers/auth_provider.dart';
 import '../providers/rooms_provider.dart';
 import '../services/invoice_service.dart';
+import '../theme/app_theme.dart';
 import '../utils/share_pdf.dart';
+import '../widgets/ui_kit.dart';
 
 /// Folio for one stay: charges (room + extras) incl. GST, payments, invoice.
 ///
@@ -58,86 +60,302 @@ class _FolioScreenState extends ConsumerState<FolioScreen> {
             final invoiceIssued = invoiceRow != null;
             final actionsDisabled = _busy || closed;
             return ListView(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
               children: [
-                if (closed)
-                  const ListTile(
-                    leading: Icon(Icons.lock),
-                    title: Text('Folio closed — check-out complete'),
+                if (closed) ...[
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: AppColors.navy.withValues(alpha: 0.06),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: AppColors.border),
+                    ),
+                    child: const Row(
+                      children: [
+                        Icon(Icons.lock_outline_rounded,
+                            color: AppColors.navy, size: 20),
+                        SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            'Folio closed — check-out complete',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.navy,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                _summary('Charges (excl. GST)', inr.format(totalCharges)),
-                _summary('GST', inr.format(totalTax)),
-                _summary('Paid', inr.format(totalPaid)),
-                _summary('Balance due', inr.format(balance), bold: true),
-                const Divider(),
-                const Text('Charges', style: TextStyle(fontWeight: FontWeight.bold)),
-                if (chargeList.isEmpty)
-                  const ListTile(
-                    dense: true,
-                    title: Text('No charges yet'),
+                  const SizedBox(height: 14),
+                ],
+                // Balance hero card
+                Container(
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      colors: [AppColors.navy, AppColors.navyLight],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                    borderRadius: BorderRadius.circular(22),
+                    boxShadow: [
+                      BoxShadow(
+                        color: AppColors.navy.withValues(alpha: 0.22),
+                        blurRadius: 18,
+                        offset: const Offset(0, 8),
+                      ),
+                    ],
                   ),
-                ...chargeList.map((c) => ListTile(
-                      dense: true,
-                      title: Text('${c.description} (${c.type})'),
-                      subtitle: Text('GST ${c.gstRate}%'),
-                      trailing: Text(inr.format(c.amount)),
-                    )),
-                const Divider(),
-                const Text('Payments', style: TextStyle(fontWeight: FontWeight.bold)),
-                ...payList.map((p) => ListTile(
-                      dense: true,
-                      title: Text('Receipt #${p.receiptNo} — ${p.method}'),
-                      trailing: Text(inr.format(p.amount)),
-                    )),
-                const SizedBox(height: 16),
-                if (_busy) const LinearProgressIndicator(),
-                const SizedBox(height: 8),
-                Wrap(spacing: 8, children: [
-                  ElevatedButton.icon(
-                    onPressed: actionsDisabled ? null : () => _guarded(_addExtra),
-                    icon: const Icon(Icons.add_shopping_cart),
-                    label: const Text('Add extra'),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'BALANCE DUE',
+                        style: TextStyle(
+                          color: Colors.white70,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 1.0,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        inr.format(balance),
+                        style: TextStyle(
+                          color: balance > 0.01
+                              ? const Color(0xFFFFCC80)
+                              : const Color(0xFFA5D6A7),
+                          fontSize: 30,
+                          fontWeight: FontWeight.w800,
+                          height: 1.1,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      Container(
+                        height: 1,
+                        color: Colors.white.withValues(alpha: 0.14),
+                      ),
+                      const SizedBox(height: 14),
+                      Row(
+                        children: [
+                          _FolioMetric(
+                            label: 'Total',
+                            value: inr.format(totalCharges + totalTax),
+                          ),
+                          _FolioMetric(
+                            label: 'Paid',
+                            value: inr.format(totalPaid),
+                          ),
+                          _FolioMetric(
+                            label: 'Balance',
+                            value: inr.format(balance),
+                            highlight: true,
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
-                  ElevatedButton.icon(
-                    onPressed: actionsDisabled ? null : () => _guarded(_addPayment),
-                    icon: const Icon(Icons.payments),
-                    label: const Text('Take payment'),
+                ),
+                const SizedBox(height: 12),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 16, vertical: 10),
+                    child: Column(
+                      children: [
+                        _AmountRow(
+                          label: 'Charges (excl. GST)',
+                          value: inr.format(totalCharges),
+                        ),
+                        const Divider(height: 18),
+                        _AmountRow(
+                          label: 'GST',
+                          value: inr.format(totalTax),
+                        ),
+                        const Divider(height: 18),
+                        _AmountRow(
+                          label: 'Paid',
+                          value: inr.format(totalPaid),
+                        ),
+                        const Divider(height: 18),
+                        _AmountRow(
+                          label: 'Balance due',
+                          value: inr.format(balance),
+                          bold: true,
+                        ),
+                      ],
+                    ),
                   ),
-                  ElevatedButton.icon(
-                    onPressed: (actionsDisabled ||
-                            invoiceIssued ||
-                            chargeList.isEmpty ||
-                            balance > 0.01)
-                        ? null
-                        : () => _issueInvoice(chargeList),
-                    icon: const Icon(Icons.receipt_long),
-                    label: Text(invoiceIssued
+                ),
+                const SizedBox(height: 20),
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'Charges',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.navy,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      '${chargeList.length} item${chargeList.length == 1 ? '' : 's'}',
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        color: AppColors.textMuted,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Card(
+                  child: chargeList.isEmpty
+                      ? const Padding(
+                          padding: EdgeInsets.all(20),
+                          child: Center(
+                            child: Text(
+                              'No charges yet',
+                              style: TextStyle(color: AppColors.textMuted),
+                            ),
+                          ),
+                        )
+                      : Column(
+                          children: [
+                            for (var i = 0; i < chargeList.length; i++) ...[
+                              if (i > 0)
+                                const Divider(height: 1, indent: 16, endIndent: 16),
+                              _ChargeTile(
+                                charge: chargeList[i],
+                                inr: inr,
+                              ),
+                            ],
+                          ],
+                        ),
+                ),
+                const SizedBox(height: 20),
+                const Text(
+                  'Payments',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.navy,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Card(
+                  child: payList.isEmpty
+                      ? const Padding(
+                          padding: EdgeInsets.all(20),
+                          child: Center(
+                            child: Text(
+                              'No payments recorded yet',
+                              style: TextStyle(color: AppColors.textMuted),
+                            ),
+                          ),
+                        )
+                      : Column(
+                          children: [
+                            for (var i = 0; i < payList.length; i++) ...[
+                              if (i > 0)
+                                const Divider(height: 1, indent: 16, endIndent: 16),
+                              ListTile(
+                                leading: Container(
+                                  width: 38,
+                                  height: 38,
+                                  decoration: BoxDecoration(
+                                    color: AppColors.success
+                                        .withValues(alpha: 0.1),
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: const Icon(
+                                    Icons.payments_outlined,
+                                    color: AppColors.success,
+                                    size: 19,
+                                  ),
+                                ),
+                                title: Text(
+                                  'Receipt #${payList[i].receiptNo} — ${payList[i].method}',
+                                  style: const TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                trailing: Text(
+                                  inr.format(payList[i].amount),
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w800,
+                                    color: AppColors.success,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                ),
+                const SizedBox(height: 20),
+                if (_busy) ...[
+                  const LinearProgressIndicator(minHeight: 3),
+                  const SizedBox(height: 12),
+                ],
+                FilledButton.icon(
+                  onPressed: actionsDisabled ? null : () => _guarded(_addExtra),
+                  icon: const Icon(Icons.add_shopping_cart_rounded),
+                  label: const Text('Add extra'),
+                ),
+                const SizedBox(height: 10),
+                FilledButton.icon(
+                  onPressed:
+                      actionsDisabled ? null : () => _guarded(_addPayment),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.gold,
+                    foregroundColor: AppColors.navy,
+                  ),
+                  icon: const Icon(Icons.payments_rounded),
+                  label: const Text('Take payment'),
+                ),
+                const SizedBox(height: 10),
+                OutlinedButton.icon(
+                  onPressed: (actionsDisabled ||
+                          invoiceIssued ||
+                          chargeList.isEmpty ||
+                          balance > 0.01)
+                      ? null
+                      : () => _issueInvoice(chargeList),
+                  icon: const Icon(Icons.receipt_long_rounded),
+                  label: Text(
+                    invoiceIssued
                         ? 'Invoice issued: ${invoiceRow['number']}'
-                        : 'Issue GST invoice'),
+                        : 'Issue GST invoice',
+                    overflow: TextOverflow.ellipsis,
                   ),
-                  OutlinedButton.icon(
-                    onPressed: actionsDisabled ? null : _checkout,
-                    icon: const Icon(Icons.logout),
-                    label: const Text('Check out'),
+                ),
+                const SizedBox(height: 10),
+                OutlinedButton.icon(
+                  onPressed: actionsDisabled ? null : _checkout,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.danger,
+                    side: BorderSide(
+                      color: AppColors.danger.withValues(alpha: 0.4),
+                    ),
                   ),
-                ]),
+                  icon: const Icon(Icons.logout_rounded),
+                  label: const Text('Check out'),
+                ),
               ],
             );
           },
-          loading: () => const Center(child: CircularProgressIndicator()),
-          error: (e, _) => Center(child: Text('Error: $e')),
+          loading: () => const AppLoading(label: 'Loading payments…'),
+          error: (e, _) => AppErrorState(message: '$e'),
         ),
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Error: $e')),
+        loading: () => const AppLoading(label: 'Loading folio…'),
+        error: (e, _) => AppErrorState(message: '$e'),
       ),
     );
   }
-
-  Widget _summary(String label, String value, {bool bold = false}) => ListTile(
-        dense: true,
-        title: Text(label, style: TextStyle(fontWeight: bold ? FontWeight.bold : null)),
-        trailing: Text(value, style: TextStyle(fontWeight: bold ? FontWeight.bold : null)),
-      );
 
   /// Runs [action] with a busy guard (no double-taps / double-posts) and user
   /// feedback on failure, so DB errors never vanish as unhandled async errors.
@@ -472,6 +690,128 @@ class _FolioScreenState extends ConsumerState<FolioScreen> {
       }).eq('id', folioId);
       if (mounted) context.go('/rooms');
     });
+  }
+}
+
+class _FolioMetric extends StatelessWidget {
+  final String label;
+  final String value;
+  final bool highlight;
+
+  const _FolioMetric({
+    required this.label,
+    required this.value,
+    this.highlight = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: const TextStyle(
+              color: Colors.white60,
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 2),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              value,
+              style: TextStyle(
+                color: highlight ? AppColors.gold : Colors.white,
+                fontSize: 14.5,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AmountRow extends StatelessWidget {
+  final String label;
+  final String value;
+  final bool bold;
+
+  const _AmountRow({
+    required this.label,
+    required this.value,
+    this.bold = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 13.5,
+              fontWeight: bold ? FontWeight.w800 : FontWeight.w500,
+              color: bold ? AppColors.navy : AppColors.textMuted,
+            ),
+          ),
+        ),
+        Text(
+          value,
+          style: TextStyle(
+            fontSize: bold ? 16 : 14,
+            fontWeight: bold ? FontWeight.w800 : FontWeight.w700,
+            color: bold ? AppColors.navy : AppColors.navyLight,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ChargeTile extends StatelessWidget {
+  final Charge charge;
+  final NumberFormat inr;
+
+  const _ChargeTile({required this.charge, required this.inr});
+
+  @override
+  Widget build(BuildContext context) {
+    return ListTile(
+      leading: Container(
+        width: 38,
+        height: 38,
+        decoration: BoxDecoration(
+          color: AppColors.goldSoft,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Icon(
+          charge.type == 'room'
+              ? Icons.bed_outlined
+              : Icons.receipt_long_outlined,
+          color: AppColors.navy,
+          size: 19,
+        ),
+      ),
+      title: Text(
+        charge.description,
+        style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
+      ),
+      subtitle: Text(
+        '${charge.type} · GST ${charge.gstRate}%',
+        style: const TextStyle(fontSize: 11.5, color: AppColors.textMuted),
+      ),
+      trailing: Text(
+        inr.format(charge.amount),
+        style: const TextStyle(fontWeight: FontWeight.w800),
+      ),
+    );
   }
 }
 

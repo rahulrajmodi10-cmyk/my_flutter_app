@@ -4,120 +4,305 @@ import 'package:go_router/go_router.dart';
 
 import '../models/property.dart';
 import '../providers/auth_provider.dart';
+import '../theme/app_theme.dart';
 import '../utils/gstin_validator.dart';
+import '../widgets/ui_kit.dart';
 
 /// Admin settings: property + GST details, room setup. Read-only for
 /// receptionists (RLS enforces admin-only writes too).
-class SettingsScreen extends ConsumerWidget {
+class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final db = ref.watch(dbProvider);
+  ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends ConsumerState<SettingsScreen> {
+  late Future<Property> _property;
+
+  @override
+  void initState() {
+    super.initState();
+    _property = ref.read(dbProvider).property();
+  }
+
+  void _reload() {
+    setState(() => _property = ref.read(dbProvider).property());
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final staff = ref.watch(staffProvider);
     return Scaffold(
       appBar: AppBar(title: const Text('Settings')),
       body: FutureBuilder<Property>(
-        future: db.property(),
+        future: _property,
         builder: (context, snap) {
           if (snap.hasError) {
-            return Center(child: Text('Error loading settings: ${snap.error}'));
+            return AppErrorState(
+              message: '${snap.error}',
+              onRetry: _reload,
+            );
           }
-          if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+          if (!snap.hasData) {
+            return const AppLoading(label: 'Loading settings…');
+          }
           final p = snap.data!;
           final isAdmin = staff.asData?.value?.isAdmin ?? false;
-          return ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              ListTile(
-                title: const Text('Property'),
-                subtitle: Text('${p.name}\n${p.address}'),
-                isThreeLine: true,
-                trailing: isAdmin ? const Icon(Icons.edit) : null,
-                onTap: isAdmin ? () => _editProperty(context, ref, p) : null,
-              ),
-              ListTile(title: const Text('Legal name'), subtitle: Text(p.legalName)),
-              ListTile(
-                title: const Text('GSTIN'),
-                subtitle: Text(
-                  GstinValidator.isValid(p.gstin)
-                      ? '${p.gstin}  ✓ verified'
-                      : '${p.gstin}  ⚠ ${GstinValidator.describeProblem(p.gstin) ?? "invalid"}',
-                ),
-              ),
-              ListTile(title: const Text('Phone'), subtitle: Text(p.phone)),
-              ListTile(
-                  title: const Text('State'),
-                  subtitle: Text('${p.stateName} (${p.stateCode})')),
-              ListTile(
-                  title: const Text('Invoice prefix'),
-                  subtitle: Text(p.invoicePrefix)),
-              ListTile(
-                  title: const Text('Check-in / check-out'),
-                  subtitle: Text('${p.checkInTime} / ${p.checkOutTime}')),
-              if (isAdmin)
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton.icon(
-                    onPressed: () => _editProperty(context, ref, p),
-                    icon: const Icon(Icons.edit),
-                    label: const Text('Edit property & GSTIN'),
+          final gstinOk = GstinValidator.isValid(p.gstin);
+          return RefreshIndicator(
+            onRefresh: () async => _reload(),
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+              children: [
+                // Property overview hero card
+                Container(
+                  padding: const EdgeInsets.all(18),
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      colors: [AppColors.navy, AppColors.navyLight],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                    borderRadius: BorderRadius.circular(22),
+                    boxShadow: [
+                      BoxShadow(
+                        color: AppColors.navy.withValues(alpha: 0.22),
+                        blurRadius: 18,
+                        offset: const Offset(0, 8),
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            width: 46,
+                            height: 46,
+                            decoration: BoxDecoration(
+                              color: AppColors.gold,
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            child: const Icon(Icons.apartment_rounded,
+                                color: AppColors.navy, size: 24),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  p.name,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.w800,
+                                    height: 1.15,
+                                  ),
+                                ),
+                                const SizedBox(height: 3),
+                                Text(
+                                  p.legalName,
+                                  style: const TextStyle(
+                                    color: Colors.white70,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          if (isAdmin)
+                            IconButton(
+                              tooltip: 'Edit property',
+                              onPressed: () =>
+                                  _editProperty(context, ref, p),
+                              style: IconButton.styleFrom(
+                                backgroundColor:
+                                    Colors.white.withValues(alpha: 0.12),
+                                foregroundColor: Colors.white,
+                              ),
+                              icon: const Icon(Icons.edit_outlined, size: 19),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      Text(
+                        p.address,
+                        style: const TextStyle(
+                          color: Colors.white70,
+                          fontSize: 12.5,
+                          height: 1.4,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          _HeroChip(
+                            icon: Icons.phone_outlined,
+                            label: p.phone,
+                          ),
+                          _HeroChip(
+                            icon: Icons.verified_outlined,
+                            label: p.gstin,
+                            color: gstinOk
+                                ? const Color(0xFF81C784)
+                                : const Color(0xFFFF8A80),
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
                 ),
-              const Divider(),
-              ListTile(
-                leading: const Icon(Icons.meeting_room),
-                title: const Text('Rooms & categories'),
-                subtitle: const Text('Add/delete rooms per floor'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => context.push('/rooms-admin'),
-              ),
-              ListTile(
-                leading: const Icon(Icons.restaurant),
-                title: const Text('Extras (food, laundry, …)'),
-                subtitle: const Text('Billable add-ons & their GST rates'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => context.push('/extras-admin'),
-              ),
-              ListTile(
-                leading: const Icon(Icons.people),
-                title: const Text('Staff accounts'),
-                subtitle: const Text('Add staff, change roles, send PIN resets'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => context.push('/staff-admin'),
-              ),
-              ListTile(
-                leading: const Icon(Icons.password),
-                title: const Text('Change my PIN'),
-                subtitle: const Text('Update the PIN you sign in with'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => _changePin(context, ref),
-              ),
-              if (isAdmin) ...[
-                const Divider(),
-                ListTile(
-                  leading: const Icon(Icons.nightlight_round),
-                  title: const Text('Night audit'),
-                  subtitle: const Text(
-                    'Post room charges for every night stayed (idempotent)',
+                if (!gstinOk) ...[
+                  const SizedBox(height: 10),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: AppColors.danger.withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.warning_amber_rounded,
+                            size: 18, color: AppColors.danger),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'GSTIN problem: ${GstinValidator.describeProblem(p.gstin) ?? 'invalid'}',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: AppColors.danger,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                  trailing: const Icon(Icons.play_arrow),
-                  onTap: () => _runNightAudit(context, ref),
+                ],
+                const SizedBox(height: 14),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 16, vertical: 8),
+                    child: Column(
+                      children: [
+                        _InfoRow(
+                          label: 'GST state',
+                          value: '${p.stateName} (${p.stateCode})',
+                        ),
+                        const Divider(height: 18),
+                        _InfoRow(
+                          label: 'Invoice prefix',
+                          value: p.invoicePrefix,
+                        ),
+                        const Divider(height: 18),
+                        _InfoRow(
+                          label: 'Check-in / check-out',
+                          value: '${p.checkInTime} / ${p.checkOutTime}',
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
-                ListTile(
-                  leading: const Icon(Icons.history),
-                  title: const Text('Audit log'),
-                  subtitle: const Text('Who changed what — guests, bookings, payments'),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => context.push('/audit-log'),
+                const SizedBox(height: 22),
+                const SectionHeader(
+                  title: 'Operations',
+                  subtitle: 'Manage your property setup',
                 ),
+                const SizedBox(height: 10),
+                _SettingsGroup(
+                  children: [
+                    _SettingsTile(
+                      icon: Icons.meeting_room_outlined,
+                      title: 'Rooms & categories',
+                      subtitle: 'Add/delete rooms per floor',
+                      onTap: () => context.push('/rooms-admin'),
+                    ),
+                    _SettingsTile(
+                      icon: Icons.restaurant_outlined,
+                      title: 'Extras (food, laundry, …)',
+                      subtitle: 'Billable add-ons & their GST rates',
+                      onTap: () => context.push('/extras-admin'),
+                    ),
+                    _SettingsTile(
+                      icon: Icons.people_outline_rounded,
+                      title: 'Staff accounts',
+                      subtitle: 'Add staff, change roles, send PIN resets',
+                      onTap: () => context.push('/staff-admin'),
+                    ),
+                    _SettingsTile(
+                      icon: Icons.password_rounded,
+                      title: 'Change my PIN',
+                      subtitle: 'Update the PIN you sign in with',
+                      onTap: () => _changePin(context, ref),
+                      showDivider: false,
+                    ),
+                  ],
+                ),
+                if (isAdmin) ...[
+                  const SizedBox(height: 22),
+                  const SectionHeader(
+                    title: 'Administration',
+                    subtitle: 'Night audit & audit trail',
+                  ),
+                  const SizedBox(height: 10),
+                  _SettingsGroup(
+                    children: [
+                      _SettingsTile(
+                        icon: Icons.nightlight_round,
+                        title: 'Night audit',
+                        subtitle:
+                            'Post room charges for every night stayed (idempotent)',
+                        trailing: const Icon(Icons.play_circle_outline_rounded,
+                            color: AppColors.navy),
+                        onTap: () => _runNightAudit(context, ref),
+                      ),
+                      _SettingsTile(
+                        icon: Icons.history_rounded,
+                        title: 'Audit log',
+                        subtitle:
+                            'Who changed what — guests, bookings, payments',
+                        onTap: () => context.push('/audit-log'),
+                        showDivider: false,
+                      ),
+                    ],
+                  ),
+                ],
+                if (!isAdmin) ...[
+                  const SizedBox(height: 16),
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: AppColors.border),
+                    ),
+                    child: const Row(
+                      children: [
+                        Icon(Icons.info_outline_rounded,
+                            size: 20, color: AppColors.textMuted),
+                        SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            'You are signed in as receptionist — admin rights needed to change settings.',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              color: AppColors.textMuted,
+                              height: 1.35,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ],
-              if (!isAdmin)
-                const Padding(
-                  padding: EdgeInsets.all(12),
-                  child: Text('You are signed in as receptionist — admin rights needed to change settings.'),
-                ),
-            ],
+            ),
           );
         },
       ),
@@ -333,5 +518,163 @@ class SettingsScreen extends ConsumerWidget {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not change PIN: $e')));
       }
     }
+  }
+}
+
+class _HeroChip extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final Color? color;
+
+  const _HeroChip({required this.icon, required this.label, this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = color ?? Colors.white70;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 13, color: c),
+          const SizedBox(width: 5),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: c,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _InfoRow extends StatelessWidget {
+  final String label;
+  final String value;
+
+  const _InfoRow({required this.label, required this.value});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            label,
+            style: const TextStyle(
+              fontSize: 13,
+              color: AppColors.textMuted,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ),
+        Text(
+          value,
+          style: const TextStyle(
+            fontSize: 13.5,
+            fontWeight: FontWeight.w700,
+            color: AppColors.navy,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _SettingsGroup extends StatelessWidget {
+  final List<Widget> children;
+
+  const _SettingsGroup({required this.children});
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: Column(children: children),
+    );
+  }
+}
+
+class _SettingsTile extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+  final Widget? trailing;
+  final bool showDivider;
+
+  const _SettingsTile({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+    this.trailing,
+    this.showDivider = true,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(18),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+            child: Row(
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: AppColors.goldSoft,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(icon, size: 20, color: AppColors.navy),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.navy,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: AppColors.textMuted,
+                          height: 1.3,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 6),
+                trailing ??
+                    const Icon(Icons.chevron_right_rounded,
+                        color: AppColors.textMuted),
+              ],
+            ),
+          ),
+        ),
+        if (showDivider)
+          const Divider(height: 1, indent: 66, endIndent: 14),
+      ],
+    );
   }
 }

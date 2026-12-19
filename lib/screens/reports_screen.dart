@@ -6,6 +6,8 @@ import 'package:intl/intl.dart';
 import '../providers/auth_provider.dart';
 import '../providers/rooms_provider.dart';
 import '../services/db_service.dart';
+import '../theme/app_theme.dart';
+import '../widgets/ui_kit.dart';
 
 /// Daily reports: arrivals/departures, housekeeping, revenue and outstanding.
 class ReportsScreen extends ConsumerStatefulWidget {
@@ -64,7 +66,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
       body: RefreshIndicator(
         onRefresh: () async => setState(() {}),
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 32),
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 32),
           children: [
             _DateHeader(date: _date, onPick: _pickDate),
             const SizedBox(height: 8),
@@ -84,7 +86,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                       label: 'Occupied',
                       value: '$occ of ${rooms.length} rooms',
                       icon: Icons.bed,
-                      color: Colors.red,
+                      color: AppColors.danger,
                     ),
                     _StatRow(
                       label: 'Occupancy',
@@ -92,19 +94,19 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                           ? '0%'
                           : '${(occ / rooms.length * 100).toStringAsFixed(1)}%',
                       icon: Icons.pie_chart,
-                      color: Colors.indigo,
+                      color: AppColors.info,
                     ),
                     _StatRow(
                       label: 'Available',
                       value: '$avail',
                       icon: Icons.check_circle_outline,
-                      color: Colors.green,
+                      color: AppColors.success,
                     ),
                     _StatRow(
                       label: 'Cleaning / maintenance',
                       value: '$cleaning / $maint',
                       icon: Icons.cleaning_services,
-                      color: Colors.orange,
+                      color: AppColors.cleaning,
                     ),
                     if (blocked > 0)
                       _StatRow(
@@ -186,7 +188,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                           for (final b in list)
                             _BookingTile(
                               booking: b,
-                              tone: Colors.green,
+                              tone: AppColors.success,
                               onTap: () => _openFolioForBooking(b['id'] as String? ?? ''),
                             ),
                         ]),
@@ -209,7 +211,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                           for (final b in list)
                             _BookingTile(
                               booking: b,
-                              tone: Colors.orange,
+                              tone: AppColors.cleaning,
                               onTap: () => _openFolioForBooking(b['id'] as String? ?? ''),
                             ),
                         ]),
@@ -232,7 +234,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                         )
                       : Column(children: [
                           for (final b in list)
-                            _BookingTile(booking: b, tone: Colors.indigo),
+                            _BookingTile(booking: b, tone: AppColors.info),
                         ]),
                 );
               },
@@ -249,7 +251,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                     label: "Day's collection",
                     value: inr.format(snap.data ?? 0),
                     icon: Icons.payments,
-                    color: Colors.green,
+                    color: AppColors.success,
                   ),
                   FutureBuilder<double>(
                     future: db.revenueBetween(monthStartIso, monthEndIso),
@@ -257,7 +259,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                       label: 'Month to date',
                       value: inr.format(m.data ?? 0),
                       icon: Icons.calendar_month,
-                      color: Colors.indigo,
+                      color: AppColors.info,
                     ),
                   ),
                   FutureBuilder<Map<String, double>>(
@@ -272,7 +274,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                             label: e.key.toUpperCase(),
                             value: inr.format(e.value),
                             icon: Icons.credit_card,
-                            color: Colors.blueGrey,
+                            color: AppColors.textMuted,
                           ),
                       ]);
                     },
@@ -329,7 +331,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                         label: e.key,
                         value: '${e.value}',
                         icon: Icons.travel_explore,
-                        color: Colors.blueGrey,
+                        color: AppColors.textMuted,
                       ),
                   ]),
                 );
@@ -367,11 +369,58 @@ class _DateHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final isToday = DateUtils.isSameDay(date, DateTime.now());
     return Card(
-      child: ListTile(
-        leading: const Icon(Icons.event),
-        title: Text(isToday ? 'Today' : DateFormat('EEEE, d MMMM yyyy').format(date)),
-        subtitle: Text(DateFormat('d MMM yyyy').format(date)),
-        trailing: TextButton(onPressed: onPick, child: const Text('Change')),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Row(
+          children: [
+            Container(
+              width: 46,
+              height: 46,
+              decoration: BoxDecoration(
+                color: AppColors.goldSoft,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: const Icon(Icons.event_rounded,
+                  color: AppColors.navy, size: 23),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    isToday
+                        ? 'Today'
+                        : DateFormat('EEEE, d MMMM yyyy').format(date),
+                    style: const TextStyle(
+                      fontSize: 15.5,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.navy,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    DateFormat('d MMM yyyy').format(date),
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      color: AppColors.textMuted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            FilledButton.tonal(
+              onPressed: onPick,
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(0, 38),
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                backgroundColor: AppColors.navy.withValues(alpha: 0.08),
+                foregroundColor: AppColors.navy,
+              ),
+              child: const Text('Change'),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -386,22 +435,47 @@ class _Section extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Card(
-      margin: const EdgeInsets.symmetric(vertical: 6),
+      margin: const EdgeInsets.symmetric(vertical: 7),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Expanded(
-              child: Text(title,
-                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    title,
+                    style: const TextStyle(
+                      fontSize: 15.5,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.navy,
+                    ),
+                  ),
+                ),
+                if (trailing != null)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 9, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: AppColors.goldSoft,
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Text(
+                      trailing!,
+                      style: const TextStyle(
+                        color: AppColors.navy,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 11.5,
+                      ),
+                    ),
+                  ),
+              ],
             ),
-            if (trailing != null)
-              Text(trailing!,
-                  style: const TextStyle(color: Colors.black54, fontWeight: FontWeight.w600)),
-          ]),
-          const SizedBox(height: 4),
-          child,
-        ]),
+            const SizedBox(height: 6),
+            child,
+          ],
+        ),
       ),
     );
   }
@@ -416,17 +490,45 @@ class _StatRow extends StatelessWidget {
     required this.label,
     required this.value,
     required this.icon,
-    this.color = Colors.indigo,
+    this.color = AppColors.navy,
   });
 
   @override
   Widget build(BuildContext context) {
-    return ListTile(
-      dense: true,
-      contentPadding: EdgeInsets.zero,
-      leading: Icon(icon, color: color),
-      title: Text(label),
-      trailing: Text(value, style: const TextStyle(fontWeight: FontWeight.bold)),
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 7),
+      child: Row(
+        children: [
+          Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(icon, color: color, size: 17),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              label,
+              style: const TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w500,
+                color: AppColors.navyLight,
+              ),
+            ),
+          ),
+          Text(
+            value,
+            style: const TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w800,
+              color: AppColors.navy,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -442,21 +544,58 @@ class _BookingTile extends StatelessWidget {
     final room = (booking['room'] as Map<String, dynamic>?) ?? const {};
     final guest = (booking['guest'] as Map<String, dynamic>?) ?? const {};
     final status = (booking['status'] ?? '').toString();
-    return ListTile(
-      dense: true,
-      contentPadding: EdgeInsets.zero,
-      leading: CircleAvatar(
-        radius: 18,
-        backgroundColor: tone.withValues(alpha: 0.15),
-        child: Text((room['number'] ?? '?').toString(),
-            style: TextStyle(color: tone, fontWeight: FontWeight.bold, fontSize: 12)),
-      ),
-      title: Text((guest['name'] ?? 'Guest').toString()),
-      subtitle: Text(
-          '${(room['number'] ?? '—')} · ${(guest['phone'] ?? '')} · ${(booking['source'] ?? '')}'),
-      trailing: Text(status.replaceAll('-', ' '),
-          style: TextStyle(color: tone, fontWeight: FontWeight.w600, fontSize: 12)),
+    return InkWell(
       onTap: onTap,
+      borderRadius: BorderRadius.circular(10),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Row(
+          children: [
+            CircleAvatar(
+              radius: 18,
+              backgroundColor: tone.withValues(alpha: 0.12),
+              child: Text(
+                (room['number'] ?? '?').toString(),
+                style: TextStyle(
+                    color: tone, fontWeight: FontWeight.w800, fontSize: 11.5),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    (guest['name'] ?? 'Guest').toString(),
+                    style: const TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.navy,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'Room ${(room['number'] ?? '—')} · ${(guest['phone'] ?? '')} · ${(booking['source'] ?? '')}',
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      color: AppColors.textMuted,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 6),
+            StatusPill(
+              label: status.replaceAll('-', ' '),
+              color: tone,
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

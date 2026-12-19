@@ -11,6 +11,7 @@ import '../models/guest.dart';
 import '../providers/auth_provider.dart';
 import '../providers/rooms_provider.dart';
 import '../services/id_scan_service.dart';
+import '../theme/app_theme.dart';
 import '../utils/gstin_validator.dart';
 
 class BookingFormScreen extends ConsumerStatefulWidget {
@@ -358,234 +359,520 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
       body: Form(
         key: _formKey,
         child: ListView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
           children: [
-            board.when(
-              data: (rooms) {
-                // Keep the rate in sync when a room was preselected (e.g. the
-                // booking was started from the room board).
-                _syncRateWithRoom(rooms, _roomId);
-                return DropdownButtonFormField<String>(
-                  initialValue: _roomId,
-                  decoration: const InputDecoration(labelText: 'Room', border: OutlineInputBorder()),
-                  items: rooms
-                      .where((r) => r.room.isAvailable || r.room.id == _roomId)
-                      .map((r) => DropdownMenuItem(
-                            value: r.room.id,
-                            child: Text('${r.room.number} — ${r.category.name} (₹${r.price.toStringAsFixed(0)})'),
+            _FormSection(
+              title: 'Stay details',
+              icon: Icons.event_available_rounded,
+              children: [
+                board.when(
+                  data: (rooms) {
+                    // Keep the rate in sync when a room was preselected (e.g.
+                    // the booking was started from the room board).
+                    _syncRateWithRoom(rooms, _roomId);
+                    return DropdownButtonFormField<String>(
+                      initialValue: _roomId,
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                        labelText: 'Room',
+                        prefixIcon: Icon(Icons.meeting_room_outlined),
+                      ),
+                      items: rooms
+                          .where((r) =>
+                              r.room.isAvailable || r.room.id == _roomId)
+                          .map((r) => DropdownMenuItem(
+                                value: r.room.id,
+                                child: Text(
+                                    '${r.room.number} — ${r.category.name} (₹${r.price.toStringAsFixed(0)})'),
+                              ))
+                          .toList(),
+                      onChanged: (v) {
+                        setState(() {
+                          _roomId = v;
+                          final r = rooms.firstWhere((e) => e.room.id == v);
+                          _rateAutoFilled = true;
+                          _rate.text = r.price.toStringAsFixed(0);
+                        });
+                      },
+                      validator: (v) => v == null ? 'Select a room' : null,
+                    );
+                  },
+                  loading: () => const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 12),
+                    child: LinearProgressIndicator(),
+                  ),
+                  error: (e, _) =>
+                      Text('Error: $e', style: const TextStyle(color: AppColors.danger)),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _DateField(
+                        label: 'Check-in',
+                        icon: Icons.login_rounded,
+                        date: _checkIn,
+                        onTap: () => _pickDate(true),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _DateField(
+                        label: 'Check-out',
+                        icon: Icons.logout_rounded,
+                        date: _checkOut,
+                        onTap: () => _pickDate(false),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  initialValue: _source,
+                  decoration: const InputDecoration(
+                    labelText: 'Booking source',
+                    prefixIcon: Icon(Icons.travel_explore_rounded),
+                  ),
+                  items: const ['walk-in', 'phone', 'whatsapp', 'ota', 'website']
+                      .map((s) => DropdownMenuItem(
+                            value: s,
+                            child: Text(s[0].toUpperCase() + s.substring(1)),
                           ))
                       .toList(),
-                  onChanged: (v) {
-                    setState(() {
-                      _roomId = v;
-                      final r = rooms.firstWhere((e) => e.room.id == v);
-                      _rateAutoFilled = true;
-                      _rate.text = r.price.toStringAsFixed(0);
-                    });
-                  },
-                  validator: (v) => v == null ? 'Select a room' : null,
-                );
-              },
-              loading: () => const LinearProgressIndicator(),
-              error: (e, _) => Text('Error: $e'),
-            ),
-            const SizedBox(height: 12),
-            Row(children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () => _pickDate(true),
-                  icon: const Icon(Icons.login),
-                  label: Text('In: ${DateFormat('dd-MM-yyyy').format(_checkIn)}'),
+                  onChanged: (v) => setState(() => _source = v!),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () => _pickDate(false),
-                  icon: const Icon(Icons.logout),
-                  label: Text('Out: ${DateFormat('dd-MM-yyyy').format(_checkOut)}'),
+              ],
+            ),
+            const SizedBox(height: 14),
+            _FormSection(
+              title: 'Guest details',
+              icon: Icons.person_outline_rounded,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: TextFormField(
+                        controller: _phone,
+                        decoration: InputDecoration(
+                          labelText: 'Guest phone',
+                          prefixIcon: const Icon(Icons.phone_outlined),
+                          suffixIcon: IconButton(
+                            tooltip: 'Find existing guest',
+                            onPressed: _findGuest,
+                            icon: const Icon(Icons.search_rounded),
+                          ),
+                        ),
+                        keyboardType: TextInputType.phone,
+                        validator: (v) => _normalizePhone(v ?? '').length == 10
+                            ? null
+                            : 'Enter a 10-digit phone number',
+                        onChanged: (_) {
+                          // Editing the phone invalidates any earlier Find result.
+                          if (_foundGuest != null) {
+                            setState(() => _foundGuest = null);
+                          }
+                        },
+                        onFieldSubmitted: (_) => _findGuest(),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    OutlinedButton(
+                      onPressed: _scanId,
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 54),
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                      ),
+                      child: const Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.document_scanner_outlined, size: 20),
+                          SizedBox(height: 2),
+                          Text('Scan ID', style: TextStyle(fontSize: 11)),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-            ]),
-            const SizedBox(height: 12),
-            Row(children: [
-              Expanded(
-                child: TextFormField(
-                  controller: _phone,
-                  decoration: const InputDecoration(labelText: 'Guest phone', border: OutlineInputBorder()),
-                  keyboardType: TextInputType.phone,
-                  validator: (v) => _normalizePhone(v ?? '').length == 10
-                      ? null
-                      : 'Enter a 10-digit phone number',
-                  onChanged: (_) {
-                    // Editing the phone invalidates any earlier Find result.
-                    if (_foundGuest != null) setState(() => _foundGuest = null);
-                  },
-                  onFieldSubmitted: (_) => _findGuest(),
-                ),
-              ),
-              const SizedBox(width: 8),
-              TextButton(onPressed: _findGuest, child: const Text('Find')),
-              TextButton(
-                onPressed: _scanId,
-                child: const Text('Scan ID'),
-              ),
-            ]),
-            const SizedBox(height: 12),
-            TextFormField(
-              controller: _name,
-              decoration: const InputDecoration(labelText: 'Guest name', border: OutlineInputBorder()),
-              validator: (v) => v == null || v.trim().isEmpty ? 'Name required' : null,
-            ),
-            const SizedBox(height: 12),
-            TextFormField(
-              controller: _email,
-              decoration: const InputDecoration(labelText: 'Email (optional)', border: OutlineInputBorder()),
-              keyboardType: TextInputType.emailAddress,
-              validator: (v) {
-                final t = (v ?? '').trim();
-                if (t.isEmpty) return null;
-                return RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(t)
-                    ? null
-                    : 'Enter a valid email';
-              },
-            ),
-            const SizedBox(height: 12),
-            DropdownButtonFormField<String>(
-              // Rebuild when Find pre-fills the state from an existing guest.
-              key: ValueKey('guest-state-${_guestState ?? ''}'),
-              initialValue: _guestState,
-              decoration: const InputDecoration(labelText: 'Guest state (GST)', border: OutlineInputBorder()),
-              items: _states.entries
-                  .map((e) => DropdownMenuItem(value: e.key, child: Text('${e.key} — ${e.value}')))
-                  .toList(),
-              onChanged: (v) => setState(() => _guestState = v),
-            ),
-            const SizedBox(height: 12),
-            TextFormField(
-              controller: _gstin,
-              decoration: const InputDecoration(labelText: 'Guest GSTIN (B2B, optional)', border: OutlineInputBorder()),
-              textCapitalization: TextCapitalization.characters,
-              validator: (v) {
-                final value = (v ?? '').trim();
-                if (value.isEmpty) return null;
-                return GstinValidator.describeProblem(value);
-              },
-            ),
-            const SizedBox(height: 16),
-            // --- ID verification (scanned or entered manually) ---
-            Row(children: [
-              Expanded(
-                child: DropdownButtonFormField<String>(
-                  initialValue: _idType,
-                  decoration: const InputDecoration(labelText: 'ID type', border: OutlineInputBorder()),
-                  items: _idTypes.entries
-                      .map((e) => DropdownMenuItem(value: e.key, child: Text(e.value)))
-                      .toList(),
-                  onChanged: (v) => setState(() => _idType = v),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: TextFormField(
-                  controller: _idNumberMasked,
-                  decoration: const InputDecoration(
-                    labelText: 'ID number (masked)',
-                    helperText: 'Only the last 4 digits are stored',
-                    border: OutlineInputBorder(),
+                if (_foundGuest != null) ...[
+                  const SizedBox(height: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 12, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: AppColors.success.withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: AppColors.success.withValues(alpha: 0.25),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.verified_user_outlined,
+                            size: 16, color: AppColors.success),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Existing guest: ${_foundGuest!.name}',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.success,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                  onChanged: (_) => setState(() {}),
+                ],
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _name,
+                  decoration: const InputDecoration(
+                    labelText: 'Guest name',
+                    prefixIcon: Icon(Icons.badge_outlined),
+                  ),
+                  validator: (v) =>
+                      v == null || v.trim().isEmpty ? 'Name required' : null,
                 ),
-              ),
-            ]),
-            const SizedBox(height: 12),
-            OutlinedButton.icon(
-              onPressed: _capturePhoto,
-              icon: const Icon(Icons.photo_camera),
-              label: Text(_photoFile == null ? 'Capture guest photo' : 'Photo captured ✓'),
-            ),
-            const SizedBox(height: 12),
-            Row(children: [
-              Expanded(
-                child: TextFormField(
-                  controller: _adults,
-                  decoration: const InputDecoration(labelText: 'Adults', border: OutlineInputBorder()),
-                  keyboardType: TextInputType.number,
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _email,
+                  decoration: const InputDecoration(
+                    labelText: 'Email (optional)',
+                    prefixIcon: Icon(Icons.mail_outline_rounded),
+                  ),
+                  keyboardType: TextInputType.emailAddress,
                   validator: (v) {
-                    final n = int.tryParse((v ?? '').trim());
-                    if (n == null || n < 1) return 'Min 1';
-                    return null;
+                    final t = (v ?? '').trim();
+                    if (t.isEmpty) return null;
+                    return RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(t)
+                        ? null
+                        : 'Enter a valid email';
                   },
                 ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: TextFormField(
-                  controller: _children,
-                  decoration: const InputDecoration(labelText: 'Children', border: OutlineInputBorder()),
-                  keyboardType: TextInputType.number,
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  // Rebuild when Find pre-fills the state from an existing guest.
+                  key: ValueKey('guest-state-${_guestState ?? ''}'),
+                  initialValue: _guestState,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Guest state (GST)',
+                    prefixIcon: Icon(Icons.map_outlined),
+                  ),
+                  items: _states.entries
+                      .map((e) => DropdownMenuItem(
+                          value: e.key, child: Text('${e.key} — ${e.value}')))
+                      .toList(),
+                  onChanged: (v) => setState(() => _guestState = v),
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _gstin,
+                  decoration: const InputDecoration(
+                    labelText: 'Guest GSTIN (B2B, optional)',
+                    prefixIcon: Icon(Icons.receipt_long_outlined),
+                  ),
+                  textCapitalization: TextCapitalization.characters,
                   validator: (v) {
-                    final n = int.tryParse((v ?? '').trim());
-                    if (n == null || n < 0) return 'Min 0';
-                    return null;
+                    final value = (v ?? '').trim();
+                    if (value.isEmpty) return null;
+                    return GstinValidator.describeProblem(value);
                   },
                 ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: TextFormField(
-                  controller: _rate,
-                  decoration: const InputDecoration(labelText: 'Rate / night (₹)', border: OutlineInputBorder()),
-                  keyboardType: TextInputType.number,
-                  validator: (v) {
-                    final n = double.tryParse(v ?? '');
-                    return (n == null || n <= 0) ? 'Rate must be greater than 0' : null;
-                  },
+              ],
+            ),
+            const SizedBox(height: 14),
+            _FormSection(
+              title: 'Identity & photo',
+              icon: Icons.verified_outlined,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: DropdownButtonFormField<String>(
+                        initialValue: _idType,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          labelText: 'ID type',
+                          prefixIcon: Icon(Icons.credit_card_outlined),
+                        ),
+                        items: _idTypes.entries
+                            .map((e) => DropdownMenuItem(
+                                value: e.key, child: Text(e.value)))
+                            .toList(),
+                        onChanged: (v) => setState(() => _idType = v),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: TextFormField(
+                        controller: _idNumberMasked,
+                        decoration: const InputDecoration(
+                          labelText: 'ID number (masked)',
+                          helperText: 'Only the last 4 digits are stored',
+                          helperMaxLines: 2,
+                        ),
+                        onChanged: (_) => setState(() {}),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  onPressed: _capturePhoto,
+                  icon: Icon(_photoFile == null
+                      ? Icons.photo_camera_outlined
+                      : Icons.check_circle_outline_rounded),
+                  label: Text(_photoFile == null
+                      ? 'Capture guest photo'
+                      : 'Photo captured ✓'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            _FormSection(
+              title: 'Occupancy & pricing',
+              icon: Icons.people_outline_rounded,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: TextFormField(
+                        controller: _adults,
+                        decoration: const InputDecoration(labelText: 'Adults'),
+                        keyboardType: TextInputType.number,
+                        validator: (v) {
+                          final n = int.tryParse((v ?? '').trim());
+                          if (n == null || n < 1) return 'Min 1';
+                          return null;
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextFormField(
+                        controller: _children,
+                        decoration:
+                            const InputDecoration(labelText: 'Children'),
+                        keyboardType: TextInputType.number,
+                        validator: (v) {
+                          final n = int.tryParse((v ?? '').trim());
+                          if (n == null || n < 0) return 'Min 0';
+                          return null;
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: TextFormField(
+                        controller: _rate,
+                        decoration: const InputDecoration(
+                          labelText: 'Rate / night (₹)',
+                          prefixText: '₹ ',
+                        ),
+                        keyboardType: TextInputType.number,
+                        validator: (v) {
+                          final n = double.tryParse(v ?? '');
+                          return (n == null || n <= 0)
+                              ? 'Rate must be greater than 0'
+                              : null;
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextFormField(
+                        controller: _advance,
+                        decoration: const InputDecoration(
+                          labelText: 'Advance (₹)',
+                          prefixText: '₹ ',
+                        ),
+                        keyboardType: TextInputType.number,
+                        validator: (v) {
+                          final t = (v ?? '').trim();
+                          if (t.isEmpty) return null;
+                          final n = double.tryParse(t);
+                          return (n == null || n < 0)
+                              ? 'Enter 0 or a positive amount'
+                              : null;
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Column(
+                  children: [
+                    CheckboxListTile(
+                      value: _checkInNow,
+                      onChanged: (v) =>
+                          setState(() => _checkInNow = v ?? false),
+                      title: const Text(
+                        'Check in now',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      subtitle: const Text(
+                          'Opens the folio, posts any advance, marks the room occupied'),
+                      controlAffinity: ListTileControlAffinity.leading,
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                    ),
+                    const Divider(height: 1, indent: 16, endIndent: 16),
+                    CheckboxListTile(
+                      value: _consent,
+                      onChanged: (v) => setState(() => _consent = v ?? false),
+                      title: const Text(
+                        'Guest consent',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      subtitle: const Text(
+                          'Guest agrees to ID details being stored (masked) for check-in compliance'),
+                      controlAffinity: ListTileControlAffinity.leading,
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                    ),
+                  ],
                 ),
               ),
-            ]),
-            const SizedBox(height: 12),
-            TextFormField(
-              controller: _advance,
-              decoration: const InputDecoration(labelText: 'Advance (₹)', border: OutlineInputBorder()),
-              keyboardType: TextInputType.number,
-              validator: (v) {
-                final t = (v ?? '').trim();
-                if (t.isEmpty) return null;
-                final n = double.tryParse(t);
-                return (n == null || n < 0) ? 'Enter 0 or a positive amount' : null;
-              },
-            ),
-            DropdownButtonFormField<String>(
-              initialValue: _source,
-              decoration: const InputDecoration(labelText: 'Source', border: OutlineInputBorder()),
-              items: const ['walk-in', 'phone', 'whatsapp', 'ota', 'website']
-                  .map((s) => DropdownMenuItem(value: s, child: Text(s)))
-                  .toList(),
-              onChanged: (v) => setState(() => _source = v!),
-            ),
-            const SizedBox(height: 12),
-            CheckboxListTile(
-              value: _checkInNow,
-              onChanged: (v) => setState(() => _checkInNow = v ?? false),
-              title: const Text('Check in now'),
-              subtitle: const Text('Opens the folio, posts any advance, marks the room occupied'),
-              controlAffinity: ListTileControlAffinity.leading,
-              contentPadding: EdgeInsets.zero,
-            ),
-            CheckboxListTile(
-              value: _consent,
-              onChanged: (v) => setState(() => _consent = v ?? false),
-              title: const Text('Guest consent'),
-              subtitle: const Text('Guest agrees to ID details being stored (masked) for check-in compliance'),
-              controlAffinity: ListTileControlAffinity.leading,
-              contentPadding: EdgeInsets.zero,
             ),
             const SizedBox(height: 20),
-            ElevatedButton(
+            FilledButton(
               onPressed: _busy ? null : _submit,
-              child: _busy ? const CircularProgressIndicator() : const Text('Create booking'),
+              child: _busy
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.4,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Text('Create booking'),
             ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _FormSection extends StatelessWidget {
+  final String title;
+  final IconData icon;
+  final List<Widget> children;
+
+  const _FormSection({
+    required this.title,
+    required this.icon,
+    required this.children,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 32,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    color: AppColors.goldSoft,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(icon, size: 17, color: AppColors.navy),
+                ),
+                const SizedBox(width: 10),
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.navy,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            ...children,
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DateField extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final DateTime date;
+  final VoidCallback onTap;
+
+  const _DateField({
+    required this.label,
+    required this.icon,
+    required this.date,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: AppColors.cream.withValues(alpha: 0.6),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: AppColors.border),
+        ),
+        child: Row(
+          children: [
+            Icon(icon, size: 18, color: AppColors.navy),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    label,
+                    style: const TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textMuted,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    DateFormat('dd MMM yyyy').format(date),
+                    style: const TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.navy,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const Icon(Icons.expand_more_rounded,
+                size: 18, color: AppColors.textMuted),
           ],
         ),
       ),

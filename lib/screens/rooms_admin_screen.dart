@@ -3,7 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../providers/auth_provider.dart';
 import '../providers/rooms_provider.dart';
+import '../theme/app_theme.dart';
 import '../widgets/room_card.dart';
+import '../widgets/ui_kit.dart';
 
 /// Admin: manage rooms and categories (admin role enforced by RLS too).
 /// Rooms are grouped by floor; each floor header has an add button, and a
@@ -25,30 +27,60 @@ class RoomsAdminScreen extends ConsumerWidget {
           IconButton(
             tooltip: 'Add room',
             onPressed: isAdmin ? () => _addRoom(context, ref) : null,
-            icon: const Icon(Icons.add_home),
+            icon: const Icon(Icons.add_home_outlined),
           ),
           IconButton(
             tooltip: 'Add category',
             onPressed: isAdmin ? () => _addCategory(context, ref) : null,
-            icon: const Icon(Icons.category),
+            icon: const Icon(Icons.category_outlined),
           ),
+          const SizedBox(width: 4),
         ],
       ),
       body: Column(
         children: [
           cats.when(
             data: (list) => Padding(
-              padding: const EdgeInsets.all(8),
-              child: Wrap(
-                spacing: 8,
-                children: list
-                    .map((c) => Chip(
-                          label: Text('${c.name} — ₹${c.basePrice.toStringAsFixed(0)} +${c.gstRate}% GST (${c.sacCode})'),
-                        ))
-                    .toList(),
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: list
+                      .map((c) => Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 11, vertical: 7),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(color: AppColors.border),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.meeting_room_outlined,
+                                  size: 14,
+                                  color: AppColors.navy,
+                                ),
+                                const SizedBox(width: 5),
+                                Text(
+                                  '${c.name} — ₹${c.basePrice.toStringAsFixed(0)} · +${c.gstRate}% GST',
+                                  style: const TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.navy,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ))
+                      .toList(),
+                ),
               ),
             ),
-            loading: () => const LinearProgressIndicator(),
+            loading: () => const LinearProgressIndicator(minHeight: 2),
             error: (_, _) => const SizedBox.shrink(),
           ),
           const Divider(height: 1),
@@ -63,37 +95,54 @@ class RoomsAdminScreen extends ConsumerWidget {
                 return RefreshIndicator(
                   onRefresh: () async => ref.invalidate(roomBoardProvider),
                   child: ListView(
-                    padding: const EdgeInsets.only(bottom: 24),
+                    padding: const EdgeInsets.only(bottom: 32),
                     children: [
                       for (final f in floors) ...[
                         _FloorHeader(
                           floor: f,
                           count: byFloor[f]!.length,
-                          onAdd: isAdmin ? () => _addRoom(context, ref, floor: f) : null,
+                          onAdd: isAdmin
+                              ? () => _addRoom(context, ref, floor: f)
+                              : null,
                         ),
                         GridView.builder(
                           shrinkWrap: true,
                           physics: const NeverScrollableScrollPhysics(),
-                          padding: const EdgeInsets.all(8),
-                          gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                            maxCrossAxisExtent: 130,
-                            childAspectRatio: 0.85,
-                            crossAxisSpacing: 8,
-                            mainAxisSpacing: 8,
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          gridDelegate:
+                              const SliverGridDelegateWithMaxCrossAxisExtent(
+                            maxCrossAxisExtent: 132,
+                            childAspectRatio: 0.82,
+                            crossAxisSpacing: 10,
+                            mainAxisSpacing: 10,
                           ),
                           itemCount: byFloor[f]!.length,
                           itemBuilder: (c, i) => RoomCard(
                             item: byFloor[f]![i],
-                            onTap: () => _roomMenu(context, ref, byFloor[f]![i]),
+                            onTap: () =>
+                                _roomMenu(context, ref, byFloor[f]![i]),
                           ),
                         ),
                       ],
+                      if (floors.isEmpty)
+                        const Padding(
+                          padding: EdgeInsets.all(32),
+                          child: AppEmptyState(
+                            icon: Icons.meeting_room_outlined,
+                            title: 'No rooms yet',
+                            message:
+                                'Add a category, then add rooms to get started.',
+                          ),
+                        ),
                     ],
                   ),
                 );
               },
-              loading: () => const Center(child: CircularProgressIndicator()),
-              error: (e, _) => Center(child: Text('Error: $e')),
+              loading: () => const AppLoading(label: 'Loading rooms…'),
+              error: (e, _) => AppErrorState(
+                message: '$e',
+                onRetry: () => ref.invalidate(roomBoardProvider),
+              ),
             ),
           ),
         ],
@@ -111,35 +160,87 @@ class RoomsAdminScreen extends ConsumerWidget {
       );
       return;
     }
-    final action = await showDialog<String>(
+    final action = await showModalBottomSheet<String>(
       context: context,
-      builder: (c) => SimpleDialog(
-        title: Text('Room ${item.room.number}'),
-        children: [
-          if (item.room.status != 'occupied')
-            for (final s in ['available', 'cleaning', 'maintenance', 'blocked'])
-              SimpleDialogOption(
-                onPressed: () => Navigator.pop(c, s),
-                child: Text('Set $s${item.room.status == s ? ' (current)' : ''}'),
-              )
-          else
-            const Padding(
-              padding: EdgeInsets.all(16),
-              child: Text('Guest in-house — status cannot be changed here.'),
-            ),
-          if (isAdmin)
-            SimpleDialogOption(
-              onPressed: () => Navigator.pop(c, 'price'),
-              child: Text(
-                'Set rate override (now ₹${item.price.toStringAsFixed(0)})',
+      showDragHandle: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (c) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Room ${item.room.number}',
+                        style: const TextStyle(
+                          fontSize: 19,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.navy,
+                        ),
+                      ),
+                    ),
+                    StatusPill(
+                      label: statusLabel(item.room.status),
+                      color: statusColor(item.room.status),
+                    ),
+                  ],
+                ),
               ),
-            ),
-          if (isAdmin)
-            SimpleDialogOption(
-              onPressed: () => Navigator.pop(c, 'delete'),
-              child: const Text('Delete room', style: TextStyle(color: Colors.red)),
-            ),
-        ],
+              const Divider(height: 8),
+              if (item.room.status != 'occupied')
+                for (final s in const [
+                  'available',
+                  'cleaning',
+                  'maintenance',
+                  'blocked'
+                ])
+                  ListTile(
+                    leading: Icon(statusIcon(s),
+                        color: statusColor(s)),
+                    title: Text(
+                      'Set ${statusLabel(s).toLowerCase()}${item.room.status == s ? ' (current)' : ''}',
+                    ),
+                    onTap: () => Navigator.pop(c, s),
+                  )
+              else
+                const Padding(
+                  padding: EdgeInsets.all(16),
+                  child: Text(
+                    'Guest in-house — status cannot be changed here.',
+                    style: TextStyle(color: AppColors.textMuted),
+                  ),
+                ),
+              if (isAdmin)
+                ListTile(
+                  leading: const Icon(Icons.currency_rupee_rounded,
+                      color: AppColors.navy),
+                  title: Text(
+                    'Set rate override (now ₹${item.price.toStringAsFixed(0)})',
+                  ),
+                  onTap: () => Navigator.pop(c, 'price'),
+                ),
+              if (isAdmin)
+                ListTile(
+                  leading:
+                      const Icon(Icons.delete_outline_rounded, color: AppColors.danger),
+                  title: const Text(
+                    'Delete room',
+                    style: TextStyle(color: AppColors.danger),
+                  ),
+                  onTap: () => Navigator.pop(c, 'delete'),
+                ),
+            ],
+          ),
+        ),
       ),
     );
     if (action == null || !isAdmin) return;
@@ -424,17 +525,38 @@ class _FloorHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 8, 0),
+      padding: const EdgeInsets.fromLTRB(16, 18, 14, 10),
       child: Row(
         children: [
-          Text('Floor $floor', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+          Text(
+            'Floor $floor',
+            style: const TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+              color: AppColors.navy,
+            ),
+          ),
           const SizedBox(width: 8),
-          Text('$count rooms', style: const TextStyle(color: Colors.black54)),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: BoxDecoration(
+              color: AppColors.goldSoft,
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Text(
+              '$count rooms',
+              style: const TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                color: AppColors.navy,
+              ),
+            ),
+          ),
           const Spacer(),
           if (onAdd != null)
             TextButton.icon(
               onPressed: onAdd,
-              icon: const Icon(Icons.add),
+              icon: const Icon(Icons.add_rounded, size: 18),
               label: const Text('Add room'),
             ),
         ],

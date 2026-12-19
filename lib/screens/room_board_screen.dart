@@ -4,54 +4,116 @@ import 'package:go_router/go_router.dart';
 
 import '../providers/auth_provider.dart';
 import '../providers/rooms_provider.dart';
+import '../theme/app_theme.dart';
 import '../widgets/room_card.dart';
+import '../widgets/ui_kit.dart';
 
 /// Live room board — realtime across all signed-in devices.
 class RoomBoardScreen extends ConsumerWidget {
   const RoomBoardScreen({super.key});
 
-  Future<void> _onRoomTap(BuildContext context, WidgetRef ref, RoomWithCategory item) async {
+  Future<void> _onRoomTap(
+      BuildContext context, WidgetRef ref, RoomWithCategory item) async {
     final db = ref.read(dbProvider);
     final pending = await db.activeBookingForRoom(item.room.id);
     if (!context.mounted) return;
-    final action = await showDialog<String>(
+    final action = await showModalBottomSheet<String>(
       context: context,
-      builder: (c) => SimpleDialog(
-        title: Text('Room ${item.room.number} (${statusLabel(item.room.status)})'),
-        children: [
-          if (pending != null && pending['status'] == 'booked')
-            SimpleDialogOption(
-              onPressed: () => Navigator.pop(c, 'checkin'),
-              child: const Text('Check in now'),
-            ),
-          if (item.room.isAvailable)
-            SimpleDialogOption(
-              onPressed: () => Navigator.pop(c, 'book'),
-              child: const Text('New booking'),
-            ),
-          if (item.room.status == 'occupied')
-            SimpleDialogOption(
-              onPressed: () => Navigator.pop(c, 'folio'),
-              child: const Text('Open folio / check-out'),
-            ),
-          // Never offer housekeeping/maintenance for an occupied room:
-          // flipping its status mid-stay would free it for double-booking.
-          if (item.room.status != 'occupied') ...[
-            SimpleDialogOption(
-              onPressed: () => Navigator.pop(c, 'cleaning'),
-              child: const Text('Mark for cleaning'),
-            ),
-            SimpleDialogOption(
-              onPressed: () => Navigator.pop(c, 'maintenance'),
-              child: const Text('Mark maintenance'),
-            ),
-          ],
-          if (item.room.status == 'cleaning' || item.room.status == 'maintenance')
-            SimpleDialogOption(
-              onPressed: () => Navigator.pop(c, 'available'),
-              child: const Text('Mark available'),
-            ),
-        ],
+      showDragHandle: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (c) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Room ${item.room.number}',
+                            style: const TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.navy,
+                            ),
+                          ),
+                          Text(
+                            '${item.category.name} · Floor ${item.room.floor} · ₹${item.price.toStringAsFixed(0)}/night',
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              color: AppColors.textMuted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    StatusPill(
+                      label: statusLabel(item.room.status),
+                      color: statusColor(item.room.status),
+                      icon: statusIcon(item.room.status),
+                    ),
+                  ],
+                ),
+              ),
+              const Divider(height: 8),
+              if (pending != null && pending['status'] == 'booked')
+                ListTile(
+                  leading: const Icon(Icons.login_rounded,
+                      color: AppColors.success),
+                  title: const Text('Check in now'),
+                  onTap: () => Navigator.pop(c, 'checkin'),
+                ),
+              if (item.room.isAvailable)
+                ListTile(
+                  leading: const Icon(Icons.add_box_outlined,
+                      color: AppColors.navy),
+                  title: const Text('New booking'),
+                  onTap: () => Navigator.pop(c, 'book'),
+                ),
+              if (item.room.status == 'occupied')
+                ListTile(
+                  leading: const Icon(Icons.receipt_long_outlined,
+                      color: AppColors.navy),
+                  title: const Text('Open folio / check-out'),
+                  onTap: () => Navigator.pop(c, 'folio'),
+                ),
+              // Never offer housekeeping/maintenance for an occupied room:
+              // flipping its status mid-stay would free it for double-booking.
+              if (item.room.status != 'occupied') ...[
+                ListTile(
+                  leading: const Icon(Icons.cleaning_services_outlined,
+                      color: AppColors.cleaning),
+                  title: const Text('Mark for cleaning'),
+                  onTap: () => Navigator.pop(c, 'cleaning'),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.build_outlined,
+                      color: Color(0xFF6B7280)),
+                  title: const Text('Mark maintenance'),
+                  onTap: () => Navigator.pop(c, 'maintenance'),
+                ),
+              ],
+              if (item.room.status == 'cleaning' ||
+                  item.room.status == 'maintenance')
+                ListTile(
+                  leading: const Icon(Icons.check_circle_outline_rounded,
+                      color: AppColors.success),
+                  title: const Text('Mark available'),
+                  onTap: () => Navigator.pop(c, 'available'),
+                ),
+            ],
+          ),
+        ),
       ),
     );
     if (action == null || !context.mounted) return;
@@ -133,8 +195,17 @@ class RoomBoardScreen extends ConsumerWidget {
       appBar: AppBar(
         title: const Text('Room board'),
         actions: [
-          IconButton(onPressed: () => context.push('/bookings/new'), icon: const Icon(Icons.add)),
-          IconButton(onPressed: () => context.go('/dashboard'), icon: const Icon(Icons.dashboard)),
+          IconButton(
+            tooltip: 'New booking',
+            onPressed: () => context.push('/bookings/new'),
+            icon: const Icon(Icons.add_rounded),
+          ),
+          IconButton(
+            tooltip: 'Dashboard',
+            onPressed: () => context.go('/dashboard'),
+            icon: const Icon(Icons.dashboard_outlined),
+          ),
+          const SizedBox(width: 4),
         ],
       ),
       body: board.when(
@@ -144,25 +215,68 @@ class RoomBoardScreen extends ConsumerWidget {
             (byFloor[r.room.floor] ??= []).add(r);
           }
           final floors = byFloor.keys.toList()..sort();
-          final occupied = rooms.where((r) => r.room.status == 'occupied').length;
+          final occupied =
+              rooms.where((r) => r.room.status == 'occupied').length;
+          final available =
+              rooms.where((r) => r.room.status == 'available').length;
+          final cleaning =
+              rooms.where((r) => r.room.status == 'cleaning').length;
           return RefreshIndicator(
             onRefresh: () async => ref.invalidate(roomBoardProvider),
             child: CustomScrollView(
               slivers: [
                 SliverToBoxAdapter(
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('${rooms.length} rooms · $occupied occupied',
-                            style: const TextStyle(fontWeight: FontWeight.w600)),
-                        const SizedBox(height: 8),
+                        Container(
+                          padding: const EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(
+                              colors: [AppColors.navy, AppColors.navyLight],
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                            ),
+                            borderRadius: BorderRadius.circular(18),
+                          ),
+                          child: Row(
+                            children: [
+                              _BoardStat(
+                                label: 'Total',
+                                value: '${rooms.length}',
+                                color: Colors.white,
+                              ),
+                              _BoardStat(
+                                label: 'Occupied',
+                                value: '$occupied',
+                                color: const Color(0xFFFF8A80),
+                              ),
+                              _BoardStat(
+                                label: 'Available',
+                                value: '$available',
+                                color: const Color(0xFF81C784),
+                              ),
+                              _BoardStat(
+                                label: 'Cleaning',
+                                value: '$cleaning',
+                                color: const Color(0xFFFFCC80),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 14),
                         Wrap(
                           spacing: 8,
-                          runSpacing: 4,
+                          runSpacing: 6,
                           children: [
-                            for (final s in const ['available', 'occupied', 'cleaning', 'maintenance'])
+                            for (final s in const [
+                              'available',
+                              'occupied',
+                              'cleaning',
+                              'maintenance'
+                            ])
                               _LegendChip(s),
                           ],
                         ),
@@ -173,37 +287,98 @@ class RoomBoardScreen extends ConsumerWidget {
                 for (final f in floors) ...[
                   SliverToBoxAdapter(
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-                      child: Text('Floor $f',
-                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                      padding: const EdgeInsets.fromLTRB(16, 20, 16, 8),
+                      child: Row(
+                        children: [
+                          Text('Floor $f',
+                              style: const TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.navy,
+                              )),
+                          const SizedBox(width: 8),
+                          Text(
+                            '${byFloor[f]!.length} rooms',
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              color: AppColors.textMuted,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                   SliverPadding(
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
                     sliver: SliverGrid(
-                      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                        maxCrossAxisExtent: 130,
-                        childAspectRatio: 0.85,
-                        crossAxisSpacing: 8,
-                        mainAxisSpacing: 8,
+                      gridDelegate:
+                          const SliverGridDelegateWithMaxCrossAxisExtent(
+                        maxCrossAxisExtent: 132,
+                        childAspectRatio: 0.82,
+                        crossAxisSpacing: 10,
+                        mainAxisSpacing: 10,
                       ),
                       delegate: SliverChildBuilderDelegate(
                         (c, i) => RoomCard(
                           item: byFloor[f]![i],
-                          onTap: () => _onRoomTap(context, ref, byFloor[f]![i]),
+                          onTap: () =>
+                              _onRoomTap(context, ref, byFloor[f]![i]),
                         ),
                         childCount: byFloor[f]!.length,
                       ),
                     ),
                   ),
                 ],
-                const SliverToBoxAdapter(child: SizedBox(height: 24)),
+                const SliverToBoxAdapter(child: SizedBox(height: 28)),
               ],
             ),
           );
         },
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Error: $e')),
+        loading: () => const AppLoading(label: 'Loading room board…'),
+        error: (e, _) => AppErrorState(
+          message: '$e',
+          onRetry: () => ref.invalidate(roomBoardProvider),
+        ),
+      ),
+    );
+  }
+}
+
+class _BoardStat extends StatelessWidget {
+  final String label;
+  final String value;
+  final Color color;
+
+  const _BoardStat({
+    required this.label,
+    required this.value,
+    required this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: Column(
+        children: [
+          Text(
+            value,
+            style: TextStyle(
+              color: color,
+              fontSize: 22,
+              fontWeight: FontWeight.w800,
+              height: 1.1,
+            ),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            label,
+            style: const TextStyle(
+              color: Colors.white70,
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -216,17 +391,32 @@ class _LegendChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = statusColor(status);
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: 10,
-          height: 10,
-          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-        ),
-        const SizedBox(width: 4),
-        Text(statusLabel(status), style: const TextStyle(fontSize: 12)),
-      ],
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 5),
+          Text(
+            statusLabel(status),
+            style: const TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w600,
+              color: AppColors.navy,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/staff.dart';
 import '../providers/auth_provider.dart';
+import '../theme/app_theme.dart';
+import '../widgets/ui_kit.dart';
 
 /// Admin: create staff accounts, change roles, send PIN resets, remove staff.
 ///
@@ -46,71 +48,236 @@ class _StaffAdminScreenState extends ConsumerState<StaffAdminScreen> {
           IconButton(
             tooltip: 'My PIN',
             onPressed: () => _changeOwnPin(context),
-            icon: const Icon(Icons.password),
+            icon: const Icon(Icons.password_rounded),
           ),
           IconButton(
             tooltip: 'Refresh',
             onPressed: _refresh,
-            icon: const Icon(Icons.refresh),
+            icon: const Icon(Icons.refresh_rounded),
           ),
+          const SizedBox(width: 4),
         ],
       ),
       body: FutureBuilder<List<Staff>>(
         future: _staff,
         builder: (context, snap) {
+          if (snap.hasError) {
+            return AppErrorState(message: '${snap.error}', onRetry: _refresh);
+          }
           if (!snap.hasData) {
-            return const Center(child: CircularProgressIndicator());
+            return const AppLoading(label: 'Loading staff…');
           }
           final list = snap.data!;
           final admins = list.where((s) => s.isAdmin).length;
           return RefreshIndicator(
             onRefresh: () async => _refresh(),
             child: ListView(
-              padding: const EdgeInsets.only(bottom: 96),
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
               children: [
-                Card(
-                  margin: const EdgeInsets.all(12),
-                  child: ListTile(
-                    leading: const Icon(Icons.group),
-                    title: Text('${list.length} staff member${list.length == 1 ? '' : 's'}'),
-                    subtitle: Text('$admins admin · ${list.length - admins} receptionist'),
-                  ),
-                ),
-                if (!isAdmin)
-                  const Card(
-                    margin: EdgeInsets.symmetric(horizontal: 12),
-                    child: ListTile(
-                      leading: Icon(Icons.info_outline),
-                      title: Text('Read-only'),
-                      subtitle: Text('Only an admin can add staff, change roles or remove access.'),
+                Container(
+                  padding: const EdgeInsets.all(18),
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      colors: [AppColors.navy, AppColors.navyLight],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
                     ),
+                    borderRadius: BorderRadius.circular(22),
+                    boxShadow: [
+                      BoxShadow(
+                        color: AppColors.navy.withValues(alpha: 0.22),
+                        blurRadius: 18,
+                        offset: const Offset(0, 8),
+                      ),
+                    ],
                   ),
-                for (final s in list)
-                  Card(
-                    margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                    child: ListTile(
-                      leading: CircleAvatar(
-                        backgroundColor: s.isAdmin ? Colors.indigo : Colors.teal,
-                        child: Text(
-                          s.name.first.toUpperCase(),
-                          style: const TextStyle(color: Colors.white),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 48,
+                        height: 48,
+                        decoration: BoxDecoration(
+                          color: AppColors.gold,
+                          borderRadius: BorderRadius.circular(15),
+                        ),
+                        child: const Icon(Icons.groups_rounded,
+                            color: AppColors.navy, size: 25),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '${list.length} staff member${list.length == 1 ? '' : 's'}',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 17,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              '$admins admin · ${list.length - admins} receptionist',
+                              style: const TextStyle(
+                                color: Colors.white70,
+                                fontSize: 12.5,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                      title: Text(s.name),
-                      subtitle: Text('${s.email}\n${s.id == me?.id ? 'You · ' : ''}PIN set'),
-                      isThreeLine: true,
-                      trailing: isAdmin
-                          ? PopupMenuButton<String>(
-                              onSelected: (v) => _onMenu(context, s, v),
-                              itemBuilder: (c) => const [
-                                PopupMenuItem(value: 'role', child: Text('Change role')),
-                                PopupMenuItem(value: 'reset', child: Text('Send PIN reset email')),
-                                PopupMenuItem(value: 'remove', child: Text('Remove access')),
-                              ],
-                            )
-                          : null,
+                    ],
+                  ),
+                ),
+                if (!isAdmin) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: AppColors.border),
+                    ),
+                    child: const Row(
+                      children: [
+                        Icon(Icons.info_outline_rounded,
+                            size: 20, color: AppColors.textMuted),
+                        SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            'Read-only — only an admin can add staff, change roles or remove access.',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              color: AppColors.textMuted,
+                              height: 1.35,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
+                ],
+                const SizedBox(height: 18),
+                const SectionHeader(
+                  title: 'Team members',
+                  subtitle: 'Roles and sign-in accounts',
+                ),
+                const SizedBox(height: 10),
+                if (list.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 40),
+                    child: AppEmptyState(
+                      icon: Icons.people_outline_rounded,
+                      title: 'No staff accounts',
+                      message: 'Add your first team member to get started.',
+                    ),
+                  )
+                else
+                  for (final s in list) ...[
+                    Card(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 10, 6, 10),
+                        child: Row(
+                          children: [
+                            CircleAvatar(
+                              radius: 22,
+                              backgroundColor: s.isAdmin
+                                  ? AppColors.navy
+                                  : AppColors.goldSoft,
+                              child: Text(
+                                s.name.isEmpty ? '?' : s.name[0].toUpperCase(),
+                                style: TextStyle(
+                                  color: s.isAdmin
+                                      ? Colors.white
+                                      : AppColors.navy,
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 16,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Flexible(
+                                        child: Text(
+                                          s.name,
+                                          style: const TextStyle(
+                                            fontSize: 14.5,
+                                            fontWeight: FontWeight.w700,
+                                            color: AppColors.navy,
+                                          ),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                      if (s.id == me?.id) ...[
+                                        const SizedBox(width: 6),
+                                        const StatusPill(
+                                          label: 'You',
+                                          color: AppColors.info,
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    s.email,
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      color: AppColors.textMuted,
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  const SizedBox(height: 7),
+                                  StatusPill(
+                                    label: s.isAdmin ? 'Admin' : 'Receptionist',
+                                    color: s.isAdmin
+                                        ? AppColors.navy
+                                        : AppColors.cleaning,
+                                    icon: s.isAdmin
+                                        ? Icons.shield_outlined
+                                        : Icons.support_agent_rounded,
+                                  ),
+                                ],
+                              ),
+                            ),
+                            if (isAdmin)
+                              PopupMenuButton<String>(
+                                icon: const Icon(
+                                  Icons.more_vert_rounded,
+                                  color: AppColors.textMuted,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                                onSelected: (v) => _onMenu(context, s, v),
+                                itemBuilder: (c) => const [
+                                  PopupMenuItem(
+                                    value: 'role',
+                                    child: Text('Change role'),
+                                  ),
+                                  PopupMenuItem(
+                                    value: 'reset',
+                                    child: Text('Send PIN reset email'),
+                                  ),
+                                  PopupMenuItem(
+                                    value: 'remove',
+                                    child: Text('Remove access'),
+                                  ),
+                                ],
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
               ],
             ),
           );
@@ -119,7 +286,7 @@ class _StaffAdminScreenState extends ConsumerState<StaffAdminScreen> {
       floatingActionButton: isAdmin
           ? FloatingActionButton.extended(
               onPressed: _busy ? null : () => _addStaff(context),
-              icon: const Icon(Icons.person_add),
+              icon: const Icon(Icons.person_add_alt_1_rounded),
               label: const Text('Add staff'),
             )
           : null,
@@ -376,7 +543,3 @@ class _StaffAdminScreenState extends ConsumerState<StaffAdminScreen> {
   }
 }
 
-/// Small helper so the "first letter" avatar works on older Dart SDKs.
-extension _FirstLetter on String {
-  String get first => isEmpty ? '' : substring(0, 1);
-}

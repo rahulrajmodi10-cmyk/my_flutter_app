@@ -1,14 +1,15 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../providers/rooms_provider.dart';
+import '../theme/app_theme.dart';
 
 Color statusColor(String status) => switch (status) {
-      'available' => Colors.green,
-      'occupied' => Colors.red,
-      'cleaning' => Colors.orange,
-      'maintenance' => Colors.grey,
-      'blocked' => Colors.black54,
-      _ => Colors.blueGrey,
+      'available' => AppColors.success,
+      'occupied' => AppColors.danger,
+      'cleaning' => AppColors.cleaning,
+      'maintenance' => const Color(0xFF6B7280),
+      'blocked' => const Color(0xFF374151),
+      _ => const Color(0xFF64748B),
     };
 
 String statusLabel(String status) => switch (status) {
@@ -20,6 +21,15 @@ String statusLabel(String status) => switch (status) {
       _ => status,
     };
 
+IconData statusIcon(String status) => switch (status) {
+      'available' => Icons.check_circle_rounded,
+      'occupied' => Icons.person_rounded,
+      'cleaning' => Icons.cleaning_services_rounded,
+      'maintenance' => Icons.build_rounded,
+      'blocked' => Icons.block_rounded,
+      _ => Icons.meeting_room_rounded,
+    };
+
 class RoomCard extends StatelessWidget {
   final RoomWithCategory item;
   final VoidCallback onTap;
@@ -29,41 +39,81 @@ class RoomCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = statusColor(item.room.status);
+    final price = item.price % 1 == 0
+        ? item.price.toStringAsFixed(0)
+        : item.price.toStringAsFixed(2);
+
     return Card(
       clipBehavior: Clip.antiAlias,
-      elevation: item.room.status == 'occupied' ? 4 : 1,
       child: InkWell(
         onTap: onTap,
         child: Column(
           children: [
-            Container(height: 6, color: color),
+            Container(height: 5, color: color),
             Expanded(
               child: Padding(
-                padding: const EdgeInsets.all(6),
+                padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(item.room.number,
-                          style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
+                      Container(
+                        width: 34,
+                        height: 34,
+                        decoration: BoxDecoration(
+                          color: color.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(11),
+                        ),
+                        child: Icon(statusIcon(item.room.status),
+                            color: color, size: 18),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        item.room.number,
+                        style: const TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.navy,
+                          height: 1.05,
+                        ),
+                      ),
                       const SizedBox(height: 2),
-                      Text(item.category.name,
-                          style: const TextStyle(fontSize: 11, color: Colors.black54)),
+                      Text(
+                        item.category.name,
+                        style: const TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w500,
+                          color: AppColors.textMuted,
+                        ),
+                      ),
                       const SizedBox(height: 6),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 3),
                         decoration: BoxDecoration(
-                          color: color.withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(12),
+                          color: color.withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(20),
                         ),
-                        child: Text(statusLabel(item.room.status).toUpperCase(),
-                            style: TextStyle(
-                                color: color, fontSize: 10, fontWeight: FontWeight.bold)),
+                        child: Text(
+                          statusLabel(item.room.status).toUpperCase(),
+                          style: TextStyle(
+                            color: color,
+                            fontSize: 9,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.4,
+                          ),
+                        ),
                       ),
-                      const SizedBox(height: 4),
-                      Text('₹${item.price % 1 == 0 ? item.price.toStringAsFixed(0) : item.price.toStringAsFixed(2)}/night',
-                          style: const TextStyle(fontSize: 10, color: Colors.black54)),
+                      const SizedBox(height: 5),
+                      Text(
+                        '₹$price/night',
+                        style: const TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.navyLight,
+                        ),
+                      ),
                     ],
                   ),
                 ),
