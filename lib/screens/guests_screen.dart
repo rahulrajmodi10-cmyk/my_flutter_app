@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../models/guest.dart';
 import '../providers/auth_provider.dart';
 import '../theme/app_theme.dart';
 import '../widgets/private_image.dart';
@@ -169,9 +170,11 @@ class _GuestsScreenState extends ConsumerState<GuestsScreen> {
                                           if (g['id_type'] != null) ...[
                                             const SizedBox(height: 7),
                                             StatusPill(
+                                              // Mask at display too: this list
+                                              // reads raw rows, and legacy rows
+                                              // may hold a full ID number.
                                               label:
-                                                  '${(g['id_type'] as String).toUpperCase()} ${g['id_number_masked'] ?? ''}'
-                                                      .trim(),
+                                                  '${(g['id_type'] as String).toUpperCase()}${g['id_number_masked'] != null ? ' ${Guest.maskIdNumber(g['id_number_masked'] as String)}' : ''}',
                                               color: AppColors.info,
                                               icon: Icons.badge_outlined,
                                             ),

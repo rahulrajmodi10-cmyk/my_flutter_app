@@ -314,6 +314,18 @@ begin
 end $$;
 
 -- ---------------------------------------------------------------------------
+-- 9. Mask any full ID numbers already stored in guest.id_number_masked
+--    (manual booking-form entry could store a full Aadhaar/PAN; the app now
+--    masks on insert and on parse). Rows already masked ('XXXX ...') are
+--    skipped; safe to re-run.
+-- ---------------------------------------------------------------------------
+update guest
+   set id_number_masked = 'XXXX ' || right(regexp_replace(id_number_masked, '[\s-]', '', 'g'), 4)
+ where id_number_masked is not null
+   and id_number_masked not like 'XXXX%'
+   and length(regexp_replace(id_number_masked, '[\s-]', '', 'g')) > 4;
+
+-- ---------------------------------------------------------------------------
 -- Verification
 -- ---------------------------------------------------------------------------
 select 'room delete policy' as check, count(*)::text as value
