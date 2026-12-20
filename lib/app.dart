@@ -65,32 +65,49 @@ final routerProvider = Provider<GoRouter>((ref) {
     },
     routes: [
       GoRoute(path: '/login', builder: (c, s) => const ExitGuard(child: LoginScreen())),
-      GoRoute(path: '/dashboard', builder: (c, s) => const ExitGuard(child: DashboardScreen())),
-      GoRoute(path: '/rooms', builder: (c, s) => const ExitGuard(child: RoomBoardScreen())),
-      GoRoute(path: '/rooms-admin', builder: (c, s) => const ExitGuard(child: RoomsAdminScreen())),
-      GoRoute(path: '/extras-admin', builder: (c, s) => const ExitGuard(child: ExtrasAdminScreen())),
-      GoRoute(path: '/staff-admin', builder: (c, s) => const ExitGuard(child: StaffAdminScreen())),
       GoRoute(
-        path: '/bookings/new',
-        builder: (c, s) {
-          final roomId = s.uri.queryParameters['roomId'];
-          return ExitGuard(child: BookingFormScreen(preselectedRoomId: roomId));
-        },
+        path: '/dashboard',
+        builder: (c, s) => const ExitGuard(child: DashboardScreen()),
+        routes: [
+          GoRoute(
+            path: 'rooms',
+            builder: (c, s) => const ExitGuard(child: RoomBoardScreen()),
+          ),
+          GoRoute(
+            path: 'rooms-admin',
+            builder: (c, s) => const ExitGuard(child: RoomsAdminScreen()),
+          ),
+          GoRoute(
+            path: 'extras-admin',
+            builder: (c, s) => const ExitGuard(child: ExtrasAdminScreen()),
+          ),
+          GoRoute(
+            path: 'staff-admin',
+            builder: (c, s) => const ExitGuard(child: StaffAdminScreen()),
+          ),
+          GoRoute(path: 'settings', builder: (c, s) => const ExitGuard(child: SettingsScreen())),
+          GoRoute(path: 'guests', builder: (c, s) => const ExitGuard(child: GuestsScreen())),
+          GoRoute(
+            path: 'guests/:id',
+            builder: (c, s) => ExitGuard(child: GuestDetailScreen(guestId: s.pathParameters['id']!)),
+          ),
+          GoRoute(path: 'payments', builder: (c, s) => const ExitGuard(child: PaymentsScreen())),
+          GoRoute(path: 'reports', builder: (c, s) => const ExitGuard(child: ReportsScreen())),
+          GoRoute(path: 'audit-log', builder: (c, s) => const ExitGuard(child: AuditLogScreen())),
+          GoRoute(
+            path: 'bookings/new',
+            builder: (c, s) {
+              final roomId = s.uri.queryParameters['roomId'];
+              return ExitGuard(child: BookingFormScreen(preselectedRoomId: roomId));
+            },
+          ),
+          GoRoute(
+            path: 'folio/:id',
+            builder: (c, s) => ExitGuard(child: FolioScreen(folioId: s.pathParameters['id']!)),
+          ),
+          GoRoute(path: 'scan-id', builder: (c, s) => const ExitGuard(child: ScanIdScreen())),
+        ],
       ),
-      GoRoute(
-        path: '/folio/:id',
-        builder: (c, s) => ExitGuard(child: FolioScreen(folioId: s.pathParameters['id']!)),
-      ),
-      GoRoute(path: '/scan-id', builder: (c, s) => const ExitGuard(child: ScanIdScreen())),
-      GoRoute(path: '/guests', builder: (c, s) => const ExitGuard(child: GuestsScreen())),
-      GoRoute(
-        path: '/guests/:id',
-        builder: (c, s) => ExitGuard(child: GuestDetailScreen(guestId: s.pathParameters['id']!)),
-      ),
-      GoRoute(path: '/payments', builder: (c, s) => const ExitGuard(child: PaymentsScreen())),
-      GoRoute(path: '/reports', builder: (c, s) => const ExitGuard(child: ReportsScreen())),
-      GoRoute(path: '/audit-log', builder: (c, s) => const ExitGuard(child: AuditLogScreen())),
-      GoRoute(path: '/settings', builder: (c, s) => const ExitGuard(child: SettingsScreen())),
     ],
   );
   ref.onDispose(router.dispose);
