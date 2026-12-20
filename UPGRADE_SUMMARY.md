@@ -1,0 +1,40 @@
+# Build & Upgrade Summary
+
+## Completed
+
+1. **Fixed the nested-route navigation regression** introduced by the `/dashboard` child-route change.
+   - Screens still navigated to now-invalid top-level paths such as `/rooms`, `/guests/:id`, `/settings`, `/scan-id`, `/folio/:id`, and `/bookings/new`.
+   - Updated all navigation calls to `/dashboard/...` across all screens.
+
+2. **Upgraded `share_plus` to `^13.3.1`** and refreshed `pubspec.lock`.
+   - 12.0.2 applied the `kotlin-android` plugin, which conflicts with AGP 9+ built-in Kotlin.
+   - 13.3.1 migrates its Android Gradle configuration to Kotlin DSL.
+
+3. **Added expenses & payment-mode tracking (new)**.
+   - New `Expenses` screen from the Dashboard quick actions (`/dashboard/expenses`).
+   - Payment-mode totals/filter for Cash / UPI / Card / Bank / Other.
+   - New `supabase/expense.sql` migration: `expense` table, RLS, grants, audit trigger.
+   - SQL export now includes `11_expense.sql` via `docs/export_sql.sh`.
+
+4. **Added payment receipts + time-format preference**.
+   - Receipts show Cash/UPI/Card/Bank/Other labels and both 12h/24h time formats.
+   - Settings → Preferences → Time format toggles 12h / 24h.
+   - New payment receipt PDF/share action for each payment.
+
+5. **Fixed Android release build on ARM host**.
+   - Added `android/app/proguard-rules.pro` with `-dontwarn` for the optional ML Kit script recognizers.
+   - Wired `proguardFiles(...)` into the release build type.
+   - Wrapped the AOT `gen_snapshot` tools for `android-arm`/`android-x64` so they run the x86_64 snapshotter via `qemu-x86_64`.
+
+## Verification & artifacts
+
+- `dart analyze`: clean.
+- `flutter test`: 30 tests passing.
+- **APK (release, arm64-only)**: `Download/gphms-android.apk` / `dist/android/gphms-android.apk` — built with Supabase URL/anon key baked in.
+- **Web (release)**: `Download/gphms-web` / `Download/gphms-web.zip` — rebuilt with the new feature.
+- **Windows (release)**: `Download/gphms-release/gphms-windows.zip` — built on GitHub Actions Windows runner; local Linux host cannot build Windows.
+
+## Notes
+
+- Run `dist/sql/gphms_sql/11_expense.sql` once in Supabase SQL editor; otherwise the Expenses screen can’t save.
+- Windows build was produced on the `expenses-release` branch; local `master` was not pushed.
