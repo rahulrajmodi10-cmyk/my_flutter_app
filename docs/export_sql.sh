@@ -36,12 +36,13 @@ cp "$REPO/supabase/fix_rls.sql" "$DEST/7_fix_rls.sql" 2>/dev/null || true
 copy admin_fixes.sql       8_admin_fixes.sql
 copy gstin_check.sql       9_gstin_check.sql
 copy security_fixes.sql   10_security_fixes.sql
+copy expense.sql          11_expense.sql
 
 echo "==> building all.sql"
 {
   for f in 1_schema.sql 2_seed_rooms.sql 3_night_audit.sql 4_seed_staff.sql \
            5_storage.sql 6_grants.sql 7_fix_rls.sql 8_admin_fixes.sql \
-           9_gstin_check.sql 10_security_fixes.sql; do
+           9_gstin_check.sql 10_security_fixes.sql 11_expense.sql; do
     [ -f "$DEST/$f" ] || continue
     echo ""
     echo "-- ==========================================================================="

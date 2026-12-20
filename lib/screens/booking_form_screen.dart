@@ -119,7 +119,7 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
 
   /// Scan an ID and apply the parsed (masked) result to the form.
   Future<void> _scanId() async {
-    final parsed = await context.push<ParsedId>('/scan-id');
+    final parsed = await context.push<ParsedId>('/dashboard/scan-id');
     if (parsed == null || !mounted) return;
     setState(() {
       _idType = parsed.type;
@@ -338,7 +338,7 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
             ),
           ),
         );
-        context.go('/rooms');
+        context.go('/dashboard/rooms');
       }
     } catch (e) {
       if (mounted) {

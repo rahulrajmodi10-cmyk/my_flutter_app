@@ -12,6 +12,10 @@ import '../models/guest.dart';
 import '../providers/auth_provider.dart';
 import '../providers/rooms_provider.dart';
 import '../services/invoice_service.dart';
+import '../services/receipt_service.dart';
+import '../providers/time_format_provider.dart';
+import '../utils/payment_method.dart';
+import '../utils/time_format.dart';
 import '../theme/app_theme.dart';
 import '../utils/share_pdf.dart';
 import '../widgets/ui_kit.dart';
@@ -41,6 +45,8 @@ class _FolioScreenState extends ConsumerState<FolioScreen> {
     final payments = ref.watch(_paymentsProvider(folioId));
     final folioAsync = ref.watch(_folioProvider(folioId));
     final invoiceAsync = ref.watch(_invoiceProvider(folioId));
+    final use24Async = ref.watch(timeFormatProvider);
+    final use24 = use24Async.asData?.value ?? false;
     final inr = NumberFormat.currency(locale: 'en_IN', symbol: '₹');
     final shortId = folioId.length > 8 ? folioId.substring(0, 8) : folioId;
 
@@ -263,26 +269,31 @@ class _FolioScreenState extends ConsumerState<FolioScreen> {
                               if (i > 0)
                                 const Divider(height: 1, indent: 16, endIndent: 16),
                               ListTile(
+                                onTap: () => _sharePayment(payList[i]),
                                 leading: Container(
                                   width: 38,
                                   height: 38,
                                   decoration: BoxDecoration(
-                                    color: AppColors.success
+                                    color: PaymentMethod.color(payList[i].method)
                                         .withValues(alpha: 0.1),
                                     borderRadius: BorderRadius.circular(12),
                                   ),
-                                  child: const Icon(
-                                    Icons.payments_outlined,
-                                    color: AppColors.success,
+                                  child: Icon(
+                                    PaymentMethod.icon(payList[i].method),
+                                    color: PaymentMethod.color(payList[i].method),
                                     size: 19,
                                   ),
                                 ),
                                 title: Text(
-                                  'Receipt #${payList[i].receiptNo} — ${payList[i].method}',
+                                  'Receipt #${payList[i].receiptNo} — ${PaymentMethod.label(payList[i].method)}',
                                   style: const TextStyle(
                                     fontSize: 13.5,
                                     fontWeight: FontWeight.w700,
                                   ),
+                                ),
+                                subtitle: Text(
+                                  TimeFormat.format(payList[i].paidAt, use24: use24),
+                                  style: const TextStyle(fontSize: 11.5),
                                 ),
                                 trailing: Text(
                                   inr.format(payList[i].amount),
@@ -427,8 +438,11 @@ class _FolioScreenState extends ConsumerState<FolioScreen> {
             const SizedBox(height: 12),
             DropdownButtonFormField<String>(
               initialValue: method,
-              items: const ['cash', 'card', 'upi', 'bank']
-                  .map((m) => DropdownMenuItem(value: m, child: Text(m)))
+              items: PaymentMethod.all
+                  .map((m) => DropdownMenuItem(
+                        value: m,
+                        child: Text(PaymentMethod.label(m)),
+                      ))
                   .toList(),
               onChanged: (v) => setDialogState(() => method = v!),
             ),
@@ -459,8 +473,50 @@ class _FolioScreenState extends ConsumerState<FolioScreen> {
     );
     controller.dispose();
     if (amount == null || !mounted) return;
-    await db.addPayment(folioId: folioId, amount: amount, method: method);
-    _snack('Payment recorded');
+    final payment = await db.addPayment(folioId: folioId, amount: amount, method: method);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Receipt #${payment.receiptNo} recorded'),
+        action: SnackBarAction(
+          label: 'Share receipt',
+          onPressed: () => _sharePayment(payment),
+        ),
+        duration: const Duration(seconds: 10),
+      ),
+    );
+  }
+
+  Future<void> _sharePayment(Payment payment) async {
+    try {
+      final db = ref.read(dbProvider);
+      final property = await db.property();
+      final use24 = await ref.read(timeFormatProvider.future);
+      final bytes = await ReceiptService().build(
+        property: property,
+        payment: payment,
+        use24: use24,
+      );
+      if (kIsWeb) {
+        await Printing.sharePdf(bytes: bytes, filename: 'receipt-${payment.receiptNo}.pdf');
+      } else {
+        await Printing.layoutPdf(
+          onLayout: (_) async => bytes,
+          name: 'Receipt #${payment.receiptNo}',
+        );
+        try {
+          await sharePdf(
+            bytes,
+            'receipt-${payment.receiptNo}.pdf',
+            text: 'Receipt #${payment.receiptNo} — ${PaymentMethod.label(payment.method)}',
+          );
+        } catch (_) {
+          // Sharing is a convenience — the PDF was already printed.
+        }
+      }
+    } catch (e) {
+      _snack('Could not share receipt: $e');
+    }
   }
 
   /// Collect the guest's 2-digit state code (needed to pick IGST vs
@@ -689,7 +745,7 @@ class _FolioScreenState extends ConsumerState<FolioScreen> {
         'status': 'closed',
         'closed_at': DateTime.now().toUtc().toIso8601String(),
       }).eq('id', folioId);
-      if (mounted) context.go('/rooms');
+      if (mounted) context.go('/dashboard/rooms');
     });
   }
 }

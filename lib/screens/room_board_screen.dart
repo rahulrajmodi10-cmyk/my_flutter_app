@@ -130,7 +130,7 @@ class RoomBoardScreen extends ConsumerWidget {
           }
         }
       case 'book':
-        context.push('/bookings/new?roomId=${item.room.id}');
+        context.push('/dashboard/bookings/new?roomId=${item.room.id}');
       case 'folio':
         try {
           // The stay in-house NOW (checked-in, earliest first) — never an
@@ -157,7 +157,7 @@ class RoomBoardScreen extends ConsumerWidget {
           var folio = await db.folioForBooking(bookingId);
           folio ??= await db.openFolio(bookingId);
           if (context.mounted) {
-            context.push('/folio/${folio.id}');
+            context.push('/dashboard/folio/${folio.id}');
           }
         } catch (e) {
           if (context.mounted) {
@@ -198,7 +198,7 @@ class RoomBoardScreen extends ConsumerWidget {
         actions: [
           IconButton(
             tooltip: 'New booking',
-            onPressed: () => context.push('/bookings/new'),
+            onPressed: () => context.push('/dashboard/bookings/new'),
             icon: const Icon(Icons.add_rounded),
           ),
           IconButton(

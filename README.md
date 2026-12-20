@@ -20,6 +20,7 @@ hotel, backed by **Supabase** for realtime multi-device entry.
 - **Staff admin** (Settings → Staff accounts): add staff, change roles, send PIN reset, remove access; change your own PIN. The last admin can never be demoted or removed.
 - **Night audit** (Settings → Night audit) posts one room charge per night stayed; idempotent, and can also be scheduled with pg_cron
 - **Reports**: arrivals / departures / in-house, housekeeping board, occupancy, day & month revenue by payment method, outstanding balances, booking sources
+- **Expenses** (new): hotel-side spend by category with Cash/UPI/Card/Bank/Other payment-mode totals and filters
 - Exit confirmation dialog, remember-me email on the login screen
 
 ## Setup
@@ -38,6 +39,8 @@ hotel, backed by **Supabase** for realtime multi-device entry.
      policy, locks down `invoice_series`, protects the last admin, makes
      receipt numbers atomic and unique, unique category/extra names, and
      installs the night-audit cron job.
+   - [`supabase/expense.sql`](supabase/expense.sql) — the `expense` table, RLS,
+     and grants required for the Expenses screen (hotel-side spend).
 4. Run the app:
 
 ```sh

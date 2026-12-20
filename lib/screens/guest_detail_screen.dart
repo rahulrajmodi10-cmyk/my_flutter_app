@@ -1,9 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 
 import '../models/guest.dart';
 import '../providers/auth_provider.dart';
+import '../providers/time_format_provider.dart';
+import '../utils/time_format.dart';
 import '../theme/app_theme.dart';
 import '../widgets/private_image.dart';
 import '../widgets/ui_kit.dart';
@@ -35,7 +36,7 @@ class GuestDetailScreen extends ConsumerWidget {
             return AppErrorState(message: 'Could not load guest:\n${snap.error}');
           }
           final g = snap.data!;
-          final fmt = DateFormat('dd-MM-yyyy HH:mm');
+          final use24 = ref.watch(timeFormatProvider).asData?.value ?? false;
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
             children: [
@@ -188,7 +189,7 @@ class GuestDetailScreen extends ConsumerWidget {
                     label: 'Consent recorded',
                     value: g.consentAt == null
                         ? '—'
-                        : fmt.format(g.consentAt!.toLocal()),
+                        : TimeFormat.format(g.consentAt!, use24: use24),
                   ),
                 ],
               ),

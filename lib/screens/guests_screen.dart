@@ -109,7 +109,7 @@ class _GuestsScreenState extends ConsumerState<GuestsScreen> {
                           return Card(
                             child: InkWell(
                               borderRadius: BorderRadius.circular(18),
-                              onTap: () => context.push('/guests/${g['id']}'),
+                              onTap: () => context.push('/dashboard/guests/${g['id']}'),
                               child: Padding(
                                 padding: const EdgeInsets.all(12),
                                 child: Row(

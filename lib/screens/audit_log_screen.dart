@@ -1,8 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 
 import '../providers/auth_provider.dart';
+import '../providers/time_format_provider.dart';
+import '../utils/time_format.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ui_kit.dart';
 
@@ -49,7 +50,7 @@ class AuditLogScreen extends ConsumerWidget {
               message: 'Changes to guests, bookings and payments will appear here.',
             );
           }
-          final fmt = DateFormat('dd-MM-yyyy HH:mm');
+          final use24 = ref.watch(timeFormatProvider).asData?.value ?? false;
           return ListView.separated(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
             itemCount: rows.length,
@@ -115,7 +116,7 @@ class AuditLogScreen extends ConsumerWidget {
                                 const SizedBox(width: 4),
                                 Expanded(
                                   child: Text(
-                                    '$who  •  ${fmt.format(DateTime.parse(r['at'] as String).toLocal())}',
+                                    '$who  •  ${TimeFormat.format(DateTime.parse(r['at'] as String), use24: use24)}',
                                     style: const TextStyle(
                                       fontSize: 11.5,
                                       color: AppColors.textMuted,

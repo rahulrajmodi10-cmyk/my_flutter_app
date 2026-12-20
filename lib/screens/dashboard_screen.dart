@@ -49,7 +49,7 @@ class DashboardScreen extends ConsumerWidget {
         actions: [
           IconButton(
             tooltip: 'Settings',
-            onPressed: () => context.push('/settings'),
+            onPressed: () => context.push('/dashboard/settings'),
             icon: const Icon(Icons.settings_outlined),
           ),
           IconButton(
@@ -168,7 +168,7 @@ class DashboardScreen extends ConsumerWidget {
                             value: todaysIn,
                             icon: Icons.flight_land_rounded,
                             accent: AppColors.gold,
-                            onTap: () => context.push('/bookings/new'),
+                            onTap: () => context.push('/dashboard/bookings/new'),
                           ),
                           _DashboardStat(
                             label: 'Guests',
@@ -212,6 +212,7 @@ class DashboardScreen extends ConsumerWidget {
               onRooms: () => context.push('/dashboard/rooms'),
               onGuests: () => context.push('/dashboard/guests'),
               onPayments: () => context.push('/dashboard/payments'),
+              onExpenses: () => context.push('/dashboard/expenses'),
               onReports: () => context.push('/dashboard/reports'),
               onSettings: () => context.push('/dashboard/settings'),
             ),
@@ -406,6 +407,7 @@ class _QuickActions extends StatelessWidget {
   final VoidCallback onRooms;
   final VoidCallback onGuests;
   final VoidCallback onPayments;
+  final VoidCallback onExpenses;
   final VoidCallback onReports;
   final VoidCallback onSettings;
 
@@ -415,6 +417,7 @@ class _QuickActions extends StatelessWidget {
     required this.onRooms,
     required this.onGuests,
     required this.onPayments,
+    required this.onExpenses,
     required this.onReports,
     required this.onSettings,
   });
@@ -445,6 +448,12 @@ class _QuickActions extends StatelessWidget {
         icon: Icons.payments_outlined,
         color: AppColors.cleaning,
         onTap: onPayments,
+      ),
+      _QuickAction(
+        label: 'Expenses',
+        icon: Icons.receipt_long_outlined,
+        color: AppColors.navyLight,
+        onTap: onExpenses,
       ),
       _QuickAction(
         label: 'Reports',

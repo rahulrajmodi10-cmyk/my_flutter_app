@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../models/property.dart';
 import '../providers/auth_provider.dart';
+import '../providers/time_format_provider.dart';
 import '../theme/app_theme.dart';
 import '../utils/gstin_validator.dart';
 import '../widgets/ui_kit.dart';
@@ -49,6 +50,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           }
           final p = snap.data!;
           final isAdmin = staff.asData?.value?.isAdmin ?? false;
+          final use24Async = ref.watch(timeFormatProvider);
           final gstinOk = GstinValidator.isValid(p.gstin);
           return RefreshIndicator(
             onRefresh: () async => _reload(),
@@ -209,6 +211,27 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     ),
                   ),
                 ),
+                use24Async.when(
+                  data: (use24) => Column(
+                    children: [
+                      const SizedBox(height: 22),
+                      const SectionHeader(
+                        title: 'Preferences',
+                        subtitle: 'How times appear on receipts and lists',
+                      ),
+                      const SizedBox(height: 10),
+                      _TimeFormatControl(
+                        use24: use24,
+                        onSelected: (v) =>
+                            ref.read(timeFormatControllerProvider).set24Hours(v),
+                      ),
+                    ],
+                  ),
+                  loading: () => const SizedBox(height: 12),
+                  error: (_, _) => AppErrorState(
+                    message: 'Could not load the time-format setting',
+                  ),
+                ),
                 const SizedBox(height: 22),
                 const SectionHeader(
                   title: 'Operations',
@@ -221,19 +244,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       icon: Icons.meeting_room_outlined,
                       title: 'Rooms & categories',
                       subtitle: 'Add/delete rooms per floor',
-                      onTap: () => context.push('/rooms-admin'),
+                      onTap: () => context.push('/dashboard/rooms-admin'),
                     ),
                     _SettingsTile(
                       icon: Icons.restaurant_outlined,
                       title: 'Extras (food, laundry, …)',
                       subtitle: 'Billable add-ons & their GST rates',
-                      onTap: () => context.push('/extras-admin'),
+                      onTap: () => context.push('/dashboard/extras-admin'),
                     ),
                     _SettingsTile(
                       icon: Icons.people_outline_rounded,
                       title: 'Staff accounts',
                       subtitle: 'Add staff, change roles, send PIN resets',
-                      onTap: () => context.push('/staff-admin'),
+                      onTap: () => context.push('/dashboard/staff-admin'),
                     ),
                     _SettingsTile(
                       icon: Icons.password_rounded,
@@ -267,7 +290,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         title: 'Audit log',
                         subtitle:
                             'Who changed what — guests, bookings, payments',
-                        onTap: () => context.push('/audit-log'),
+                        onTap: () => context.push('/dashboard/audit-log'),
                         showDivider: false,
                       ),
                     ],
@@ -591,6 +614,63 @@ class _InfoRow extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _TimeFormatControl extends StatelessWidget {
+  final bool use24;
+  final ValueChanged<bool> onSelected;
+
+  const _TimeFormatControl({required this.use24, required this.onSelected});
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Row(
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: AppColors.goldSoft,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: const Icon(Icons.access_time_rounded,
+                  size: 20, color: AppColors.navy),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Time format',
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.navy),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    use24 ? '24-hour (HH:mm)' : '12-hour (h:mm a)',
+                    style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
+                  ),
+                ],
+              ),
+            ),
+            ToggleButtons(
+              isSelected: [!use24, use24],
+              onPressed: (i) => onSelected(i == 1),
+              constraints: const BoxConstraints(minWidth: 58, minHeight: 36),
+              borderRadius: BorderRadius.circular(10),
+              children: const [
+                Text('12h'),
+                Text('24h'),
+              ],
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

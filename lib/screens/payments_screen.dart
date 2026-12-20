@@ -3,31 +3,20 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../providers/auth_provider.dart';
+import '../providers/time_format_provider.dart';
+import '../utils/payment_method.dart';
+import '../utils/time_format.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ui_kit.dart';
 
 class PaymentsScreen extends ConsumerWidget {
   const PaymentsScreen({super.key});
 
-  IconData _methodIcon(String method) => switch (method.toLowerCase()) {
-        'cash' => Icons.payments_outlined,
-        'card' => Icons.credit_card_rounded,
-        'upi' => Icons.qr_code_2_rounded,
-        'bank' => Icons.account_balance_outlined,
-        _ => Icons.receipt_long_outlined,
-      };
-
-  Color _methodColor(String method) => switch (method.toLowerCase()) {
-        'cash' => AppColors.success,
-        'card' => AppColors.info,
-        'upi' => AppColors.navy,
-        'bank' => AppColors.cleaning,
-        _ => AppColors.textMuted,
-      };
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final db = ref.watch(dbProvider);
+    final use24Async = ref.watch(timeFormatProvider);
+    final use24 = use24Async.asData?.value ?? false;
     final inr = NumberFormat.currency(locale: 'en_IN', symbol: '₹');
     return Scaffold(
       appBar: AppBar(title: const Text('Payments & receipts')),
@@ -178,7 +167,7 @@ class PaymentsScreen extends ConsumerWidget {
                           }
                           final p = rows[i - 1];
                           final method = (p['method'] ?? 'cash').toString();
-                          final color = _methodColor(method);
+                          final color = PaymentMethod.color(method);
                           return Card(
                             child: Padding(
                               padding: const EdgeInsets.all(12),
@@ -191,7 +180,7 @@ class PaymentsScreen extends ConsumerWidget {
                                       color: color.withValues(alpha: 0.1),
                                       borderRadius: BorderRadius.circular(13),
                                     ),
-                                    child: Icon(_methodIcon(method),
+                                    child: Icon(PaymentMethod.icon(method),
                                         color: color, size: 20),
                                   ),
                                   const SizedBox(width: 12),
@@ -201,7 +190,7 @@ class PaymentsScreen extends ConsumerWidget {
                                           CrossAxisAlignment.start,
                                       children: [
                                         Text(
-                                          'Receipt #${p['receipt_no']} — $method',
+                                          'Receipt #${p['receipt_no']} — ${PaymentMethod.label(method)}',
                                           style: const TextStyle(
                                             fontSize: 13.5,
                                             fontWeight: FontWeight.w700,
@@ -212,9 +201,9 @@ class PaymentsScreen extends ConsumerWidget {
                                         ),
                                         const SizedBox(height: 3),
                                         Text(
-                                          DateFormat('dd-MM-yyyy HH:mm').format(
-                                              DateTime.parse(
-                                                  p['paid_at'] as String)),
+                                          TimeFormat.format(DateTime.parse(
+                                              p['paid_at'] as String),
+                                              use24: use24),
                                           style: const TextStyle(
                                             fontSize: 11.5,
                                             color: AppColors.textMuted,

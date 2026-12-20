@@ -10,6 +10,7 @@ import 'invoice_service.dart';
 import '../models/booking.dart';
 import '../models/guest.dart';
 import '../models/property.dart';
+import '../models/expense.dart';
 import '../models/room.dart';
 import '../models/staff.dart';
 
@@ -709,19 +710,58 @@ class DbService {
     }
   }
 
-  Future<void> addPayment({
+  Future<Payment> addPayment({
     required String folioId,
     required double amount,
     required String method,
   }) async {
     final receiptNo = await nextReceiptNo();
-    await _client.from('payment').insert({
+    final row = await _client.from('payment').insert({
       'folio_id': folioId,
       'amount': amount,
       'method': method,
       'receipt_no': receiptNo,
       'received_by': _client.auth.currentUser?.id,
-    });
+    }).select().single();
+    return Payment.fromJson(row);
+  }
+
+  // --- expenses --------------------------------------------------------------
+
+  Future<List<Expense>> expenses({DateTime? from, DateTime? to, int limit = 200}) async {
+    var query = _client.from('expense').select();
+    if (from != null) query = query.gte('incurred_at', from.toUtc().toIso8601String());
+    if (to != null) query = query.lt('incurred_at', to.toUtc().toIso8601String());
+    final rows = await query.order('incurred_at', ascending: false).limit(limit);
+    return rows.map(Expense.fromJson).toList();
+  }
+
+  Future<Expense> addExpense({
+    required String category,
+    required String description,
+    required double amount,
+    required String method,
+    required DateTime incurredAt,
+  }) async {
+    final row = await _client.from('expense').insert({
+      'category': category,
+      'description': description,
+      'amount': amount,
+      'method': method,
+      'incurred_at': incurredAt.toIso8601String(),
+      'paid_by': _client.auth.currentUser?.id,
+    }).select().single();
+    return Expense.fromJson(row);
+  }
+
+  Future<Map<String, double>> expensesByMethodBetween(DateTime from, DateTime to) async {
+    final rows = await _client.from('expense').select('amount, method').gte('incurred_at', from.toUtc().toIso8601String()).lt('incurred_at', to.toUtc().toIso8601String());
+    final map = <String, double>{};
+    for (final r in rows) {
+      final m = (r['method'] ?? 'other').toString();
+      map[m] = (map[m] ?? 0) + (r['amount'] as num).toDouble();
+    }
+    return map;
   }
 
   Future<String> nextInvoiceNumber(String fy, String prefix) async {

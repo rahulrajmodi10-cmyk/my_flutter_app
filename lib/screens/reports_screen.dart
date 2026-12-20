@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import '../providers/auth_provider.dart';
 import '../providers/rooms_provider.dart';
 import '../services/db_service.dart';
+import '../utils/payment_method.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ui_kit.dart';
 
@@ -271,10 +272,10 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                         const Divider(),
                         for (final e in map.entries)
                           _StatRow(
-                            label: e.key.toUpperCase(),
+                            label: PaymentMethod.label(e.key),
                             value: inr.format(e.value),
-                            icon: Icons.credit_card,
-                            color: AppColors.textMuted,
+                            icon: PaymentMethod.icon(e.key),
+                            color: PaymentMethod.color(e.key),
                           ),
                       ]);
                     },
@@ -310,7 +311,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                                     color: f.balance > 0 ? Colors.red : Colors.green,
                                     fontWeight: FontWeight.bold,
                                   )),
-                              onTap: () => context.push('/folio/${f.id}'),
+                              onTap: () => context.push('/dashboard/folio/${f.id}'),
                             ),
                         ]),
                 );
@@ -347,7 +348,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
   Future<void> _openFolioForBooking(String bookingId) async {
     if (bookingId.isEmpty) return;
     final folio = await ref.read(dbProvider).folioForBooking(bookingId);
-    if (folio != null && mounted) context.push('/folio/${folio.id}');
+    if (folio != null && mounted) context.push('/dashboard/folio/${folio.id}');
   }
 
   Future<void> _pickDate() async {    final picked = await showDatePicker(
