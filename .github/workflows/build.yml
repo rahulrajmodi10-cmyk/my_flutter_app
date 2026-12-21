@@ -39,12 +39,12 @@ jobs:
       - run: flutter analyze
       - run: flutter test
       # CI runners are x86_64, so the stock NDK works natively here.
-      - run: flutter build apk --debug --dart-define=SUPABASE_URL=${{ secrets.SUPABASE_URL }} --dart-define=SUPABASE_ANON_KEY=${{ secrets.SUPABASE_ANON_KEY }}
-        # add `--release` + signing secrets for store builds later
+      # Release signing uses the existing debug key configured in app/build.gradle.
+      - run: flutter build apk --release --target-platform android-arm64 --dart-define=SUPABASE_URL=${{ secrets.SUPABASE_URL }} --dart-define=SUPABASE_ANON_KEY=${{ secrets.SUPABASE_ANON_KEY }}
       - uses: actions/upload-artifact@v4
         with:
-          name: gphms-apk-debug
-          path: build/app/outputs/flutter-apk/app-debug.apk
+          name: gphms-apk-release
+          path: build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
 
   windows:
     runs-on: windows-latest

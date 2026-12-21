@@ -71,12 +71,13 @@ flutter run -d windows --dart-define=...   # or macos / linux
 
 ## Building an APK
 
-- On a normal x86_64 machine: `flutter build apk --debug` (or `--release` with a
-  keystore). CI does this automatically — see `.github/workflows/build.yml`
-  (artifacts: `gphms-apk-debug`, `gphms-web`).
-- On arm64-only devices (e.g. Android/Termux): verified working via **box64**
-  shims around the x86_64 SDK/NDK binaries — `flutter build apk --debug` produced
-  `app-debug.apk` on-device. See `docs/LOCAL_BUILD_NOTES.md` for the recipe.
+- On a normal x86_64 machine: `flutter build apk --release --target-platform android-arm64`.
+  CI does this automatically — see `.github/workflows/build.yml`
+  (artifacts: `gphms-apk-release`, `gphms-web`, `gphms-windows`). The release build
+  uses the existing debug signing config, so it installs without extra setup.
+- On arm64-only devices (e.g. Android/Termux): the same arm64 release build works
+  with the existing **qemu/box64** shims around the x86_64 SDK/NDK binaries.
+  See `docs/LOCAL_BUILD_NOTES.md` for the recipe.
 
 ## Web app (GitHub Pages)
 
