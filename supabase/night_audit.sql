@@ -86,7 +86,7 @@ begin
     perform cron.schedule(
       'nightly-room-charges',
       '5 1 * * *',
-      $$select post_nightly_room_charges(current_date)$$
+      'select post_nightly_room_charges(current_date)'
     );
     raise notice 'nightly-room-charges scheduled at 01:05';
   else
