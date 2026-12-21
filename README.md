@@ -21,6 +21,7 @@ hotel, backed by **Supabase** for realtime multi-device entry.
 - **Night audit** (Settings → Night audit) posts one room charge per night stayed; idempotent, and can also be scheduled with pg_cron
 - **Reports**: arrivals / departures / in-house, housekeeping board, occupancy, day & month revenue by payment method, outstanding balances, booking sources
 - **Expenses** (new): hotel-side spend by category with Cash/UPI/Card/Bank/Other payment-mode totals and filters
+- **Day Book** (new): auto-reconciled daily closing report with collections and expenses by payment mode, cash movement, receipt/expense lines and a shareable PDF. Open it from Dashboard → Day book or Reports → book icon; no extra SQL migration is needed.
 - Exit confirmation dialog, remember-me email on the login screen
 
 ## Setup

@@ -6,6 +6,7 @@ import 'providers/auth_provider.dart';
 import 'screens/audit_log_screen.dart';
 import 'screens/booking_form_screen.dart';
 import 'screens/dashboard_screen.dart';
+import 'screens/day_book_screen.dart';
 import 'screens/extras_admin_screen.dart';
 import 'screens/expenses_screen.dart';
 import 'screens/folio_screen.dart';
@@ -94,6 +95,14 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           GoRoute(path: 'payments', builder: (c, s) => const ExitGuard(child: PaymentsScreen())),
           GoRoute(path: 'reports', builder: (c, s) => const ExitGuard(child: ReportsScreen())),
+          GoRoute(
+            path: 'day-book',
+            builder: (c, s) => ExitGuard(
+              child: DayBookScreen(
+                initialDate: DateTime.tryParse(s.uri.queryParameters['date'] ?? ''),
+              ),
+            ),
+          ),
           GoRoute(path: 'audit-log', builder: (c, s) => const ExitGuard(child: AuditLogScreen())),
           GoRoute(path: 'expenses', builder: (c, s) => const ExitGuard(child: ExpensesScreen())),
           GoRoute(

@@ -21,7 +21,13 @@
    - Settings → Preferences → Time format toggles 12h / 24h.
    - New payment receipt PDF/share action for each payment.
 
-5. **Fixed Android release build on ARM host**.
+5. **Added the Day Book with an auto-reconciled daily closing report (new)**.
+   - Dashboard → Day book and Reports → book icon (`/dashboard/day-book`); accepts `?date=yyyy-MM-dd` from Reports.
+   - Shows collections/expenses by Cash / UPI / Card / Bank / Other, net, cash movement, arrivals/departures/in-house, posted charges, and the underlying receipt/expense lines.
+   - Auto-reconciliation on load compares detailed rows with independent ledger totals and flags duplicate receipt numbers, unknown methods, non-positive amounts and mismatches.
+   - Shareable PDF closing report (`DayBookReportService`), honouring the 12h/24h preference. No new SQL migration is required.
+
+6. **Fixed Android release build on ARM host**.
    - Added `android/app/proguard-rules.pro` with `-dontwarn` for the optional ML Kit script recognizers.
    - Wired `proguardFiles(...)` into the release build type.
    - Wrapped the AOT `gen_snapshot` tools for `android-arm`/`android-x64` so they run the x86_64 snapshotter via `qemu-x86_64`.
@@ -29,7 +35,7 @@
 ## Verification & artifacts
 
 - `dart analyze`: clean.
-- `flutter test`: 30 tests passing.
+- `flutter test`: 34 tests passing (including Day Book reconciliation and PDF report).
 - **APK (release, arm64-only)**: `Download/gphms-android.apk` / `dist/android/gphms-android.apk` — built with Supabase URL/anon key baked in.
 - **Web (release)**: `Download/gphms-web` / `Download/gphms-web.zip` — rebuilt with the new feature.
 - **Windows (release)**: `Download/gphms-release/gphms-windows.zip` — built on GitHub Actions Windows runner; local Linux host cannot build Windows.

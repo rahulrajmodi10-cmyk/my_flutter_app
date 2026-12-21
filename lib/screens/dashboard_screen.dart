@@ -213,6 +213,7 @@ class DashboardScreen extends ConsumerWidget {
               onGuests: () => context.push('/dashboard/guests'),
               onPayments: () => context.push('/dashboard/payments'),
               onExpenses: () => context.push('/dashboard/expenses'),
+              onDayBook: () => context.push('/dashboard/day-book'),
               onReports: () => context.push('/dashboard/reports'),
               onSettings: () => context.push('/dashboard/settings'),
             ),
@@ -408,6 +409,7 @@ class _QuickActions extends StatelessWidget {
   final VoidCallback onGuests;
   final VoidCallback onPayments;
   final VoidCallback onExpenses;
+  final VoidCallback onDayBook;
   final VoidCallback onReports;
   final VoidCallback onSettings;
 
@@ -418,6 +420,7 @@ class _QuickActions extends StatelessWidget {
     required this.onGuests,
     required this.onPayments,
     required this.onExpenses,
+    required this.onDayBook,
     required this.onReports,
     required this.onSettings,
   });
@@ -454,6 +457,12 @@ class _QuickActions extends StatelessWidget {
         icon: Icons.receipt_long_outlined,
         color: AppColors.navyLight,
         onTap: onExpenses,
+      ),
+      _QuickAction(
+        label: 'Day book',
+        icon: Icons.menu_book_rounded,
+        color: AppColors.gold,
+        onTap: onDayBook,
       ),
       _QuickAction(
         label: 'Reports',

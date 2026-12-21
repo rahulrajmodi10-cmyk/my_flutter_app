@@ -53,6 +53,11 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
         title: const Text('Reports'),
         actions: [
           IconButton(
+            tooltip: 'Open Day Book',
+            onPressed: () => context.push('/dashboard/day-book?date=$_dateStr'),
+            icon: const Icon(Icons.menu_book_rounded),
+          ),
+          IconButton(
             tooltip: 'Pick date',
             onPressed: _pickDate,
             icon: const Icon(Icons.calendar_month),
