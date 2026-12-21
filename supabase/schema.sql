@@ -294,6 +294,8 @@ drop policy if exists p_admin on room;
 create policy p_admin on room for insert with check (is_admin());
 drop policy if exists p_staff on room;
 create policy p_staff on room for update using (is_staff()) with check (is_staff());
+drop policy if exists p_admin_delete on room;
+create policy p_admin_delete on room for delete using (is_admin());
 drop policy if exists p on guest;
 drop policy if exists p on guest;
 create policy p on guest for all using (is_staff()) with check (is_staff());

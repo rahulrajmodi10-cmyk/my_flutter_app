@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../providers/auth_provider.dart';
 import '../providers/rooms_provider.dart';
+import '../services/db_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/room_card.dart';
 import '../widgets/ui_kit.dart';
@@ -234,6 +235,12 @@ class RoomsAdminScreen extends ConsumerWidget {
                 ),
               if (isAdmin)
                 ListTile(
+                  leading: const Icon(Icons.edit_outlined, color: AppColors.navy),
+                  title: const Text('Edit room details'),
+                  onTap: () => Navigator.pop(c, 'edit'),
+                ),
+              if (isAdmin)
+                ListTile(
                   leading:
                       const Icon(Icons.delete_outline_rounded, color: AppColors.danger),
                   title: const Text(
@@ -251,6 +258,10 @@ class RoomsAdminScreen extends ConsumerWidget {
     if (!context.mounted) return;
     if (action == 'price') {
       await _editRateOverride(context, ref, item);
+      return;
+    }
+    if (action == 'edit') {
+      await _editRoom(context, ref, item);
       return;
     }
     if (action == 'delete') {
@@ -279,17 +290,148 @@ class RoomsAdminScreen extends ConsumerWidget {
       );
       if (confirm != true) return;
       try {
+        if (await db.roomHasBookings(item.room.id)) {
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text(
+                  'This room has booking history and cannot be deleted. '
+                  'Use “Edit room details” to renumber or move it.',
+                ),
+                duration: Duration(seconds: 6),
+              ),
+            );
+          }
+          return;
+        }
         await db.deleteRoom(item.room.id);
+        ref.invalidate(roomsProvider);
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Room ${item.room.number} deleted')),
+          );
+        }
       } catch (e) {
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Cannot delete: $e')),
+            SnackBar(
+              content: Text(DbService.friendlyRoomError(e)),
+              duration: const Duration(seconds: 8),
+            ),
           );
         }
       }
       return;
     }
     await db.setRoomStatus(item.room.id, action);
+  }
+
+  /// Edit a room's number, floor and category — the admin can adjust the room
+  /// inventory without deleting booking history.
+  Future<void> _editRoom(
+      BuildContext context, WidgetRef ref, RoomWithCategory item) async {
+    final db = ref.read(dbProvider);
+    final cats = await ref.read(categoriesProvider.future);
+    if (!context.mounted) return;
+    if (cats.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Create a room category first')),
+      );
+      return;
+    }
+
+    final number = TextEditingController(text: item.room.number);
+    final floorCtl = TextEditingController(text: '${item.room.floor}');
+    String catId = cats.any((c) => c.id == item.room.categoryId)
+        ? item.room.categoryId
+        : cats.first.id;
+    String? error;
+
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => StatefulBuilder(
+        builder: (c, setState) => AlertDialog(
+          title: Text('Edit room ${item.room.number}'),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            TextField(
+              controller: number,
+              autofocus: true,
+              decoration: const InputDecoration(labelText: 'Room number'),
+              keyboardType: TextInputType.number,
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: floorCtl,
+              decoration: const InputDecoration(labelText: 'Floor'),
+              keyboardType: TextInputType.number,
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              initialValue: catId,
+              isExpanded: true,
+              items: cats
+                  .map((k) => DropdownMenuItem(value: k.id, child: Text(k.name)))
+                  .toList(),
+              onChanged: (v) => setState(() => catId = v ?? cats.first.id),
+            ),
+            if (error != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(error!, style: const TextStyle(color: Colors.red)),
+              ),
+          ]),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(c, false),
+                child: const Text('Cancel')),
+            ElevatedButton(
+              onPressed: () {
+                final f = int.tryParse(floorCtl.text.trim());
+                if (number.text.trim().isEmpty) {
+                  setState(() => error = 'Room number is required');
+                } else if (f == null || f < 0) {
+                  setState(() => error = 'Enter a valid floor (0 or more)');
+                } else {
+                  Navigator.pop(c, true);
+                }
+              },
+              child: const Text('Save'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    final newNumber = number.text.trim();
+    final newFloor = int.tryParse(floorCtl.text.trim()) ?? item.room.floor;
+    final newCategory = catId;
+    number.dispose();
+    floorCtl.dispose();
+    if (ok != true || !context.mounted) return;
+
+    try {
+      await db.updateRoom(
+        item.room.id,
+        number: newNumber,
+        categoryId: newCategory,
+        floor: newFloor,
+      );
+      ref.invalidate(roomsProvider);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Room $newNumber updated')),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(DbService.friendlyRoomError(e)),
+            duration: const Duration(seconds: 8),
+          ),
+        );
+      }
+    }
   }
 
   /// Override the nightly rate for one room (e.g. seasonal pricing).
@@ -436,7 +578,7 @@ class RoomsAdminScreen extends ConsumerWidget {
     } catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not add room: $e')),
+          SnackBar(content: Text(DbService.friendlyRoomError(e))),
         );
       }
     }

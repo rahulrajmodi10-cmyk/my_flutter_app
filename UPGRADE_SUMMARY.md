@@ -27,7 +27,13 @@
    - Auto-reconciliation on load compares detailed rows with independent ledger totals and flags duplicate receipt numbers, unknown methods, non-positive amounts and mismatches.
    - Shareable PDF closing report (`DayBookReportService`), honouring the 12h/24h preference. No new SQL migration is required.
 
-6. **Fixed Android release build on ARM host**.
+6. **Fixed room editing/deletion (new)**.
+   - Rooms can now be edited: number, floor and category (Settings → Rooms & categories → room → Edit room details).
+   - Delete now pre-checks booking history and gives actionable errors instead of a raw Supabase message.
+   - Added the admin `DELETE` policy to `schema.sql` for fresh installs; existing databases must re-run `10_security_fixes.sql`.
+   - SQL bundle regenerated with the updated `1_schema.sql` / `all.sql`.
+
+7. **Fixed Android release build on ARM host**.
    - Added `android/app/proguard-rules.pro` with `-dontwarn` for the optional ML Kit script recognizers.
    - Wired `proguardFiles(...)` into the release build type.
    - Wrapped the AOT `gen_snapshot` tools for `android-arm`/`android-x64` so they run the x86_64 snapshotter via `qemu-x86_64`.

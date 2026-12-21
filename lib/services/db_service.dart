@@ -281,10 +281,55 @@ class DbService {
     return Room.fromJson(row);
   }
 
-  /// Delete a room (admin). Bookings reference rooms, so only delete rooms
-  /// with no booking history; the UI blocks deleting occupied rooms.
+  /// True when a room has any booking history. Postgres will not delete a
+  /// room referenced by a booking, so the UI checks first and explains why
+  /// instead of showing a raw foreign-key error.
+  Future<bool> roomHasBookings(String roomId) async {
+    final rows = await _client
+        .from('booking')
+        .select('id')
+        .eq('room_id', roomId)
+        .limit(1);
+    return rows.isNotEmpty;
+  }
+
+  /// Delete a room (admin). Only rooms with no booking history can be deleted.
   Future<void> deleteRoom(String roomId) =>
       _client.from('room').delete().eq('id', roomId);
+
+  /// Edit a room's identity (admin). Status/rate are changed separately from
+  /// the room menu; duplicate numbers are rejected by the DB unique constraint.
+  Future<void> updateRoom(
+    String roomId, {
+    required String number,
+    required String categoryId,
+    required int floor,
+  }) =>
+      _client.from('room').update({
+        'number': number.trim(),
+        'category_id': categoryId,
+        'floor': floor,
+      }).eq('id', roomId);
+
+  /// Turn a raw Supabase/PostgREST error into an actionable message for the
+  /// rooms admin screen (RLS policy missing, booking history, duplicate room).
+  static String friendlyRoomError(Object error) {
+    final msg = error.toString().toLowerCase();
+    if (msg.contains('row-level security') ||
+        msg.contains('permission denied') ||
+        msg.contains('policy') && msg.contains('delete')) {
+      return 'Supabase is blocking the delete. Run 10_security_fixes.sql once '
+          'in the SQL editor to enable the admin DELETE policy.';
+    }
+    if (msg.contains('foreign key') || msg.contains('still referenced')) {
+      return 'This room has booking history and cannot be deleted. Edit its '
+          'number/floor instead, or archive it in Supabase.';
+    }
+    if (msg.contains('duplicate') || msg.contains('unique')) {
+      return 'Another room already uses that number.';
+    }
+    return error.toString();
+  }
 
   Future<RoomCategory> addCategory({
     required String name,

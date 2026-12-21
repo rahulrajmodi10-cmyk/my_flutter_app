@@ -42,6 +42,12 @@ hotel, backed by **Supabase** for realtime multi-device entry.
      installs the night-audit cron job.
    - [`supabase/expense.sql`](supabase/expense.sql) — the `expense` table, RLS,
      and grants required for the Expenses screen (hotel-side spend).
+
+   If room deletion is blocked on an existing database, re-run
+   `security_fixes.sql`: it installs the admin-only `DELETE` policy on `room`.
+   Rooms with booking history cannot be deleted (Postgres foreign key); open
+   Settings → Rooms & categories → room → **Edit room details** to renumber or
+   move them instead.
 4. Run the app:
 
 ```sh
