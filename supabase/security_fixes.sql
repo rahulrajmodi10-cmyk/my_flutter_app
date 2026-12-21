@@ -158,17 +158,25 @@ end $$;
 -- ---------------------------------------------------------------------------
 -- 5. Unique category / extra names (idempotent seed re-runs)
 -- ---------------------------------------------------------------------------
+with ranked as (
+  select id,
+         row_number() over (partition by name order by created_at, id::text) as rn
+    from extra_item
+)
 delete from extra_item e
- where e.id in (
-   select e2.id from extra_item e2
-    where e2.id <> (select min(e3.id) from extra_item e3 where e3.name = e2.name)
- );
+ using ranked r
+ where e.id = r.id
+   and r.rn > 1;
 
+with ranked as (
+  select id,
+         row_number() over (partition by name order by created_at, id::text) as rn
+    from room_category
+)
 delete from room_category c
- where c.id in (
-   select c2.id from room_category c2
-    where c2.id <> (select min(c3.id) from room_category c3 where c3.name = c2.name)
- );
+ using ranked r
+ where c.id = r.id
+   and r.rn > 1;
 
 alter table room_category drop constraint if exists room_category_name_key;
 alter table room_category add constraint room_category_name_key unique (name);
