@@ -38,6 +38,13 @@
    - Wired `proguardFiles(...)` into the release build type.
    - Wrapped the AOT `gen_snapshot` tools for `android-arm`/`android-x64` so they run the x86_64 snapshotter via `qemu-x86_64`.
 
+8. **Added daily cash handover to owner + GST applicable switch (new)**.
+   - Day Book now has a **Cash handover to owner** card: opening cash (suggested from the previous saved closing), cash collected/spent, expected closing, counted closing, over/short indicator, amount handed to owner and a note. Saved per calendar day.
+   - The Day Book PDF includes a Cash handover section with opening/closing, handover amount, GST status and note.
+   - Admin **GST applicable** switch in the Day Book card and Settings → GST applicable; property edit dialog also carries the flag.
+   - When GST is off, folios and invoices use zero tax/rates, the invoice PDF title is `INVOICE`, and it prints `GST: Not applicable`. The guest state-code prompt is skipped for non-GST invoices.
+   - New `supabase/12_cash_handover.sql` migration (`property.gst_applicable` + `cash_handover` table, RLS, grants, audit trigger); included in the SQL export as `12_cash_handover.sql` / `all.sql`.
+
 ## Verification & artifacts
 
 - `dart analyze`: clean.
@@ -48,5 +55,5 @@
 
 ## Notes
 
-- Run `dist/sql/gphms_sql/11_expense.sql` once in Supabase SQL editor; otherwise the Expenses screen can’t save.
+- Run `supabase/12_cash_handover.sql` (or `12_cash_handover.sql` / `all.sql` from the Download SQL bundle) once in the Supabase SQL editor; otherwise the cash handover card can’t save and the GST switch can’t persist. Existing databases also need `11_expense.sql` if not already applied.
 - Windows build was produced on the `expenses-release` branch; local `master` was not pushed.

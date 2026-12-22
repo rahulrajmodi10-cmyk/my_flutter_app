@@ -23,6 +23,7 @@ class InvoiceService {
     required List<Charge> charges,
     required bool intraState,
     DateTime? issuedAt,
+    bool gstApplicable = true,
   }) {
     if (charges.isEmpty) {
       throw ArgumentError('Cannot build a GST invoice with no charges');
@@ -32,28 +33,35 @@ class InvoiceService {
     // made grouped lines disagree by a paise).
     final groups = <String, InvoiceLine>{};
     for (final c in charges) {
-      final key = '${c.sacCode}|${c.gstRate}';
+      // When GST is switched off at the property level, issue a non-GST
+      // invoice: charges stay taxable, but every rate and tax line is zero.
+      final rate = gstApplicable ? c.gstRate : 0.0;
+      final key = '${c.sacCode}|$rate';
       final existing = groups[key];
       groups[key] = InvoiceLine(
         description: existing == null
             ? '${c.description} (SAC ${c.sacCode})'
             : '${existing.description} + ${c.description}',
         sacCode: c.sacCode,
-        gstRate: c.gstRate,
+        gstRate: rate,
         taxable: (existing?.taxable ?? 0) + c.amount,
         tax: 0,
       );
     }
     final lines = groups.values
-        .map((l) => InvoiceLine(
-              description: l.description,
-              sacCode: l.sacCode,
-              gstRate: l.gstRate,
-              taxable: l.taxable,
-              tax: _roundHalfUp(l.taxable * l.gstRate / 100),
-            ))
+        .map(
+          (l) => InvoiceLine(
+            description: l.description,
+            sacCode: l.sacCode,
+            gstRate: l.gstRate,
+            taxable: l.taxable,
+            tax: gstApplicable ? _roundHalfUp(l.taxable * l.gstRate / 100) : 0,
+          ),
+        )
         .toList();
-    final taxable = _roundHalfUp(lines.fold<double>(0, (s, l) => s + l.taxable));
+    final taxable = _roundHalfUp(
+      lines.fold<double>(0, (s, l) => s + l.taxable),
+    );
     final tax = _roundHalfUp(lines.fold<double>(0, (s, l) => s + l.tax));
     // CGST + SGST must sum to the tax total exactly: round CGST, derive SGST
     // (rounding both halves independently could drift a paise from the total).
@@ -75,14 +83,15 @@ class InvoiceService {
 
   /// Total GST on [charges], computed exactly as [build] does (per-group
   /// rounding). Used for folio/report balances so they match invoice totals.
-  static double taxFor(List<Charge> charges) {
-    if (charges.isEmpty) return 0;
+  static double taxFor(List<Charge> charges, {bool gstApplicable = true}) {
+    if (charges.isEmpty || !gstApplicable) return 0;
     final inv = InvoiceService().build(
       number: '',
       fy: '',
       charges: charges,
       intraState: true,
       issuedAt: DateTime(2000),
+      gstApplicable: gstApplicable,
     );
     return inv.cgst + inv.sgst;
   }
@@ -125,7 +134,9 @@ class InvoiceService {
 
     final parts = <String>[];
     if (rupees > 0) {
-      parts.add('${_rupeesInWords(rupees)} ${rupees == 1 ? 'Rupee' : 'Rupees'}');
+      parts.add(
+        '${_rupeesInWords(rupees)} ${rupees == 1 ? 'Rupee' : 'Rupees'}',
+      );
     }
     if (paise > 0) {
       parts.add('${_underHundred(paise)} ${paise == 1 ? 'Paise' : 'Paise'}');
@@ -136,14 +147,39 @@ class InvoiceService {
   }
 
   static const _ones = [
-    '', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight',
-    'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen',
-    'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen',
+    '',
+    'One',
+    'Two',
+    'Three',
+    'Four',
+    'Five',
+    'Six',
+    'Seven',
+    'Eight',
+    'Nine',
+    'Ten',
+    'Eleven',
+    'Twelve',
+    'Thirteen',
+    'Fourteen',
+    'Fifteen',
+    'Sixteen',
+    'Seventeen',
+    'Eighteen',
+    'Nineteen',
   ];
 
   static const _tens = [
-    '', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy',
-    'Eighty', 'Ninety',
+    '',
+    '',
+    'Twenty',
+    'Thirty',
+    'Forty',
+    'Fifty',
+    'Sixty',
+    'Seventy',
+    'Eighty',
+    'Ninety',
   ];
 
   /// 0..99
@@ -207,59 +243,86 @@ class InvoiceService {
         build: (ctx) => pw.Column(
           crossAxisAlignment: pw.CrossAxisAlignment.start,
           children: [
-            pw.Text(property.legalName,
-                style: pw.TextStyle(fontSize: 18, fontWeight: pw.FontWeight.bold)),
+            pw.Text(
+              property.legalName,
+              style: pw.TextStyle(fontSize: 18, fontWeight: pw.FontWeight.bold),
+            ),
             pw.Text(property.address),
-            pw.Text('GSTIN: ${property.gstin}  |  State: ${property.stateName} (${property.stateCode})'),
+            pw.Text(
+              'GSTIN: ${property.gstin}  |  State: ${property.stateName} (${property.stateCode})',
+            ),
             pw.SizedBox(height: 8),
-            pw.Text('TAX INVOICE ${invoice.number}',
-                style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold)),
-            pw.Text('Date: ${DateFormat('dd-MM-yyyy').format(invoice.issuedAt)}  FY: ${invoice.fy}'),
+            pw.Text(
+              '${property.gstApplicable ? 'TAX INVOICE' : 'INVOICE'} ${invoice.number}',
+              style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold),
+            ),
+            pw.Text(
+              'Date: ${DateFormat('dd-MM-yyyy').format(invoice.issuedAt)}  FY: ${invoice.fy}',
+            ),
             pw.SizedBox(height: 8),
             pw.Text('Bill to: ${guest.name}'),
-            pw.Text('Phone: ${guest.phone}${guest.gstin != null ? '  |  GSTIN: ${guest.gstin}' : ''}'),
+            pw.Text(
+              'Phone: ${guest.phone}${guest.gstin != null ? '  |  GSTIN: ${guest.gstin}' : ''}',
+            ),
             if (guest.address != null && guest.address!.isNotEmpty)
               pw.Text('Address: ${guest.address}'),
             pw.Text('Place of supply: ${guest.stateCode ?? '—'}'),
             if (guest.idType != null)
-              pw.Text('ID: ${guest.idType!.toUpperCase()} ${guest.idNumberMasked ?? ''}'),
+              pw.Text(
+                'ID: ${guest.idType!.toUpperCase()} ${guest.idNumberMasked ?? ''}',
+              ),
             pw.Text(
-                'Stay: ${DateFormat('dd-MM-yyyy').format(booking.checkIn)} → ${DateFormat('dd-MM-yyyy').format(booking.checkOut)} (${booking.nights} nights)'),
+              'Stay: ${DateFormat('dd-MM-yyyy').format(booking.checkIn)} → ${DateFormat('dd-MM-yyyy').format(booking.checkOut)} (${booking.nights} nights)',
+            ),
             pw.SizedBox(height: 12),
             pw.TableHelper.fromTextArray(
               headers: ['Description', 'SAC', 'Taxable', 'GST %', 'Tax'],
               data: invoice.lines
-                  .map((l) => [
-                        l.description,
-                        l.sacCode,
-                        _inr.format(l.taxable),
-                        _formatRate(l.gstRate),
-                        _inr.format(l.tax),
-                      ])
+                  .map(
+                    (l) => [
+                      l.description,
+                      l.sacCode,
+                      _inr.format(l.taxable),
+                      _formatRate(l.gstRate),
+                      _inr.format(l.tax),
+                    ],
+                  )
                   .toList(),
             ),
             pw.SizedBox(height: 8),
-            pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, children: [
-              pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-                pw.Text('Taxable value: ${_inr.format(invoice.taxable)}'),
-                if (invoice.cgst > 0) ...[
-                  pw.Text('CGST: ${_inr.format(invoice.cgst)}'),
-                  pw.Text('SGST: ${_inr.format(invoice.sgst)}'),
-                ],
-                if (invoice.igst > 0) pw.Text('IGST: ${_inr.format(invoice.igst)}'),
-                pw.Text('Total: ${_inr.format(invoice.total)}',
-                    style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
-                pw.Text('Amount in words: ${amountInWords(invoice.total)}'),
-              ]),
-              pw.BarcodeWidget(
-                barcode: pw.Barcode.qrCode(),
-                data: invoice.number,
-                width: 80,
-                height: 80,
-              ),
-            ]),
+            pw.Row(
+              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+              children: [
+                pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.start,
+                  children: [
+                    pw.Text('Taxable value: ${_inr.format(invoice.taxable)}'),
+                    if (!property.gstApplicable) pw.Text('GST: Not applicable'),
+                    if (invoice.cgst > 0) ...[
+                      pw.Text('CGST: ${_inr.format(invoice.cgst)}'),
+                      pw.Text('SGST: ${_inr.format(invoice.sgst)}'),
+                    ],
+                    if (invoice.igst > 0)
+                      pw.Text('IGST: ${_inr.format(invoice.igst)}'),
+                    pw.Text(
+                      'Total: ${_inr.format(invoice.total)}',
+                      style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+                    ),
+                    pw.Text('Amount in words: ${amountInWords(invoice.total)}'),
+                  ],
+                ),
+                pw.BarcodeWidget(
+                  barcode: pw.Barcode.qrCode(),
+                  data: invoice.number,
+                  width: 80,
+                  height: 80,
+                ),
+              ],
+            ),
             pw.Spacer(),
-            pw.Text('Computer generated — gphms. Subject to ${property.stateName} jurisdiction.'),
+            pw.Text(
+              'Computer generated — gphms. Subject to ${property.stateName} jurisdiction.',
+            ),
           ],
         ),
       ),

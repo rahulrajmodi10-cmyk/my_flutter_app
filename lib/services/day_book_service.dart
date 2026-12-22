@@ -45,6 +45,12 @@ class DayBookService {
         .lt('paid_at', toIso)
         .order('paid_at');
     final expenseFuture = _db.expenses(from: from, to: to, limit: 1000);
+    final handoverFuture = _db.cashHandoverFor(day);
+    final suggestedOpeningFuture = _db.latestCashClosingBefore(day);
+    final propertyGstFuture = _db
+        .property()
+        .then((p) => p.gstApplicable)
+        .catchError((_) => true);
 
     await Future.wait([
       collectionFuture,
@@ -55,6 +61,9 @@ class DayBookService {
       chargesFuture,
       paymentFuture,
       expenseFuture,
+      handoverFuture,
+      suggestedOpeningFuture,
+      propertyGstFuture,
     ]);
 
     final paymentRows = (await paymentFuture).cast<Map<String, dynamic>>();
@@ -74,8 +83,7 @@ class DayBookService {
       select: 'id, booking_id',
     );
     final folioToBooking = <String, String>{
-      for (final f in folios)
-        f['id'] as String: f['booking_id'] as String,
+      for (final f in folios) f['id'] as String: f['booking_id'] as String,
     };
     final bookingIds = folioToBooking.values.toSet().toList();
     final bookings = await _rows(
@@ -92,8 +100,14 @@ class DayBookService {
       for (final b in bookings)
         b['id'] as String: (b['guest_id'] as String?) ?? '',
     };
-    final roomIds = bookingToRoom.values.where((v) => v.isNotEmpty).toSet().toList();
-    final guestIds = bookingToGuest.values.where((v) => v.isNotEmpty).toSet().toList();
+    final roomIds = bookingToRoom.values
+        .where((v) => v.isNotEmpty)
+        .toSet()
+        .toList();
+    final guestIds = bookingToGuest.values
+        .where((v) => v.isNotEmpty)
+        .toSet()
+        .toList();
     final rooms = await _rows(
       table: 'room',
       column: 'id',
@@ -110,7 +124,8 @@ class DayBookService {
       for (final r in rooms) r['id'] as String: (r['number'] ?? '—').toString(),
     };
     final guestNames = <String, String>{
-      for (final g in guests) g['id'] as String: (g['name'] ?? 'Guest').toString(),
+      for (final g in guests)
+        g['id'] as String: (g['name'] ?? 'Guest').toString(),
     };
 
     final receipts = paymentRows.map((p) {
@@ -121,7 +136,8 @@ class DayBookService {
       final no = p['receipt_no'] as int?;
       return DayBookEntry(
         id: p['id'] as String,
-        title: 'Receipt #${no ?? '-'} — ${(p['method'] ?? 'other').toString().toUpperCase()}',
+        title:
+            'Receipt #${no ?? '-'} — ${(p['method'] ?? 'other').toString().toUpperCase()}',
         subtitle: 'Room $room · $guest',
         method: (p['method'] ?? 'other').toString(),
         amount: (p['amount'] as num).toDouble(),
@@ -135,7 +151,9 @@ class DayBookService {
     final expenseEntries = expenses.map((e) {
       return DayBookEntry(
         id: e.id,
-        title: e.description.isEmpty ? _categoryLabel(e.category) : e.description,
+        title: e.description.isEmpty
+            ? _categoryLabel(e.category)
+            : e.description,
         subtitle: _categoryLabel(e.category),
         method: e.method,
         amount: e.amount,
@@ -164,6 +182,9 @@ class DayBookService {
       ),
       declaredCollection: await collectionFuture,
       declaredExpense: declaredExpense,
+      cashHandover: await handoverFuture,
+      suggestedOpeningCash: await suggestedOpeningFuture ?? 0,
+      gstApplicable: await propertyGstFuture,
     );
   }
 

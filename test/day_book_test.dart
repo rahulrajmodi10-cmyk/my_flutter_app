@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gphms/models/cash_handover.dart';
 import 'package:gphms/models/day_book.dart';
 import 'package:gphms/models/property.dart';
 import 'package:gphms/services/day_book_report_service.dart';
@@ -8,18 +9,17 @@ DayBookEntry _entry({
   required double amount,
   int? receiptNo,
   bool isExpense = false,
-}) =>
-    DayBookEntry(
-      id: 'id-$method-$amount',
-      title: isExpense ? 'Expense' : 'Receipt',
-      subtitle: 'Room 1 · Guest',
-      method: method,
-      amount: amount,
-      at: DateTime(2026, 12, 21, 10),
-      reference: receiptNo == null ? '-' : '#$receiptNo',
-      receiptNo: receiptNo,
-      isExpense: isExpense,
-    );
+}) => DayBookEntry(
+  id: 'id-$method-$amount',
+  title: isExpense ? 'Expense' : 'Receipt',
+  subtitle: 'Room 1 · Guest',
+  method: method,
+  amount: amount,
+  at: DateTime(2026, 12, 21, 10),
+  reference: receiptNo == null ? '-' : '#$receiptNo',
+  receiptNo: receiptNo,
+  isExpense: isExpense,
+);
 
 void main() {
   final date = DateTime(2026, 12, 21);
@@ -93,7 +93,10 @@ void main() {
     );
 
     expect(data.issues.length, 2);
-    expect(data.issues.any((i) => i.contains('Unknown payment method')), isTrue);
+    expect(
+      data.issues.any((i) => i.contains('Unknown payment method')),
+      isTrue,
+    );
     expect(data.issues.any((i) => i.contains('non-positive amount')), isTrue);
   });
 
@@ -129,5 +132,83 @@ void main() {
 
     expect(bytes.isNotEmpty, isTrue);
     expect(String.fromCharCodes(bytes.take(4)), '%PDF');
+  });
+
+  test('cash handover parses and drives the report PDF', () async {
+    final handover = CashHandover.fromJson({
+      'id': 'h1',
+      'handover_date': '2026-12-21',
+      'opening_cash': 5000,
+      'cash_collected': 1250,
+      'cash_expenses': 200,
+      'expected_closing': 6050,
+      'counted_closing': 6000,
+      'handover_amount': 6000,
+      'gst_applicable': false,
+      'note': 'Owner collected at 10 PM',
+      'updated_at': '2026-12-21T16:30:00Z',
+    });
+    expect(handover.openingCash, 5000);
+    expect(handover.expectedClosing, 6050);
+    expect(handover.handoverAmount, 6000);
+    expect(handover.gstApplicable, isFalse);
+    expect(handover.note, 'Owner collected at 10 PM');
+
+    final data = DayBookData.build(
+      date: date,
+      receipts: [_entry(method: 'cash', amount: 1250, receiptNo: 11)],
+      expenseEntries: [_entry(method: 'cash', amount: 200, isExpense: true)],
+      arrivals: 1,
+      departures: 0,
+      inHouse: 6,
+      chargesPosted: 2,
+      chargesAmount: 3000,
+      cashHandover: handover,
+      suggestedOpeningCash: 5000,
+      gstApplicable: false,
+    );
+    expect(data.cashHandover?.countedClosing, 6000);
+    expect(data.gstApplicable, isFalse);
+
+    final property = Property(
+      name: 'Golden Palace',
+      legalName: 'Golden Palace Hotel',
+      address: 'Main Road, Raipur',
+      phone: '9000000000',
+      gstin: '22AAAAA0000A1Z5',
+      stateCode: '22',
+      stateName: 'Chhattisgarh',
+      invoicePrefix: 'GP',
+      checkInTime: '12:00',
+      checkOutTime: '11:00',
+      gstApplicable: false,
+    );
+    final bytes = await DayBookReportService().build(
+      property: property,
+      data: data,
+      use24: true,
+    );
+    expect(bytes.isNotEmpty, isTrue);
+    expect(String.fromCharCodes(bytes.take(4)), '%PDF');
+  });
+
+  test('Property gstApplicable defaults to true when column is absent', () {
+    final json = {
+      'name': 'Golden Palace',
+      'legal_name': 'Golden Palace Hotel',
+      'address': 'Main Road',
+      'phone': '9000000000',
+      'gstin': '22AAAAA0000A1Z5',
+      'state_code': '22',
+      'state_name': 'Chhattisgarh',
+      'invoice_prefix': 'GP',
+      'check_in_time': '12:00:00',
+      'check_out_time': '11:00:00',
+    };
+    expect(Property.fromJson(json).gstApplicable, isTrue);
+    expect(
+      Property.fromJson({...json, 'gst_applicable': false}).gstApplicable,
+      isFalse,
+    );
   });
 }

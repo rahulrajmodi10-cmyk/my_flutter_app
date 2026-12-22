@@ -1,4 +1,5 @@
 import '../utils/payment_method.dart';
+import 'cash_handover.dart';
 
 /// One line in the Day Book: either a guest receipt (payment) or a hotel
 /// expense. Kept UI-agnostic so the same data drives the screen and the PDF.
@@ -33,10 +34,7 @@ class DayBookTotals {
   final Map<String, double> collections;
   final Map<String, double> expenses;
 
-  const DayBookTotals({
-    required this.collections,
-    required this.expenses,
-  });
+  const DayBookTotals({required this.collections, required this.expenses});
 
   double get collectionTotal => _sum(collections);
   double get expenseTotal => _sum(expenses);
@@ -68,6 +66,9 @@ class DayBookData {
   final int chargesPosted;
   final double chargesAmount;
   final List<String> issues;
+  final CashHandover? cashHandover;
+  final double suggestedOpeningCash;
+  final bool gstApplicable;
 
   const DayBookData({
     required this.date,
@@ -80,6 +81,9 @@ class DayBookData {
     required this.chargesPosted,
     required this.chargesAmount,
     required this.issues,
+    this.cashHandover,
+    this.suggestedOpeningCash = 0,
+    this.gstApplicable = true,
   });
 
   bool get reconciled => issues.isEmpty;
@@ -98,6 +102,9 @@ class DayBookData {
     required double chargesAmount,
     double? declaredCollection,
     double? declaredExpense,
+    CashHandover? cashHandover,
+    double suggestedOpeningCash = 0,
+    bool gstApplicable = true,
   }) {
     final collections = <String, double>{};
     final expenses = <String, double>{};
@@ -107,7 +114,9 @@ class DayBookData {
       final m = r.method.toLowerCase();
       collections[m] = (collections[m] ?? 0) + r.amount;
       if (!PaymentMethod.all.contains(m)) {
-        issues.add('Unknown payment method "$m" on receipt #${r.receiptNo ?? '-'}');
+        issues.add(
+          'Unknown payment method "$m" on receipt #${r.receiptNo ?? '-'}',
+        );
       }
       if (r.amount <= 0) {
         issues.add('Receipt #${r.receiptNo ?? '-'} has a non-positive amount');
@@ -160,6 +169,9 @@ class DayBookData {
       chargesPosted: chargesPosted,
       chargesAmount: chargesAmount,
       issues: issues,
+      cashHandover: cashHandover,
+      suggestedOpeningCash: suggestedOpeningCash,
+      gstApplicable: gstApplicable,
     );
   }
 

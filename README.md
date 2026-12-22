@@ -21,7 +21,8 @@ hotel, backed by **Supabase** for realtime multi-device entry.
 - **Night audit** (Settings → Night audit) posts one room charge per night stayed; idempotent, and can also be scheduled with pg_cron
 - **Reports**: arrivals / departures / in-house, housekeeping board, occupancy, day & month revenue by payment method, outstanding balances, booking sources
 - **Expenses** (new): hotel-side spend by category with Cash/UPI/Card/Bank/Other payment-mode totals and filters
-- **Day Book** (new): auto-reconciled daily closing report with collections and expenses by payment mode, cash movement, receipt/expense lines and a shareable PDF. Open it from Dashboard → Day book or Reports → book icon; no extra SQL migration is needed.
+- **Day Book**: auto-reconciled daily closing report with collections and expenses by payment mode, cash movement, receipt/expense lines and a shareable PDF. Open it from Dashboard → Day book or Reports → book icon.
+- **Cash handover to owner & GST switch**: each day records opening cash, counted closing cash, the amount handed to the owner and a note (previous closing is suggested as the next opening); the Day Book PDF includes the handover section. Admins can switch GST on/off (Day Book card or Settings) — when off, invoices are non-GST (zero tax, title `INVOICE`, “GST: Not applicable”).
 - Exit confirmation dialog, remember-me email on the login screen
 
 ## Setup
@@ -42,6 +43,10 @@ hotel, backed by **Supabase** for realtime multi-device entry.
      installs the night-audit cron job.
    - [`supabase/expense.sql`](supabase/expense.sql) — the `expense` table, RLS,
      and grants required for the Expenses screen (hotel-side spend).
+   - [`supabase/12_cash_handover.sql`](supabase/12_cash_handover.sql) —
+     `property.gst_applicable` + the `cash_handover` table (daily opening /
+     closing cash and handover to owner). Needed for the cash handover card
+     and the GST on/off switch to save.
 
    If room deletion is blocked on an existing database, re-run
    `security_fixes.sql`: it installs the admin-only `DELETE` policy on `room`.

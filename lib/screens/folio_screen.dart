@@ -9,6 +9,7 @@ import 'package:printing/printing.dart';
 
 import '../models/booking.dart';
 import '../models/guest.dart';
+import '../models/property.dart';
 import '../providers/auth_provider.dart';
 import '../providers/rooms_provider.dart';
 import '../services/invoice_service.dart';
@@ -47,6 +48,8 @@ class _FolioScreenState extends ConsumerState<FolioScreen> {
     final invoiceAsync = ref.watch(_invoiceProvider(folioId));
     final use24Async = ref.watch(timeFormatProvider);
     final use24 = use24Async.asData?.value ?? false;
+    final gstApplicable =
+        ref.watch(_propertyProvider).asData?.value.gstApplicable ?? true;
     final inr = NumberFormat.currency(locale: 'en_IN', symbol: '₹');
     final shortId = folioId.length > 8 ? folioId.substring(0, 8) : folioId;
 
@@ -55,9 +58,14 @@ class _FolioScreenState extends ConsumerState<FolioScreen> {
       body: charges.when(
         data: (chargeList) => payments.when(
           data: (payList) {
-            final totalCharges =
-                chargeList.fold<double>(0, (s, c) => s + c.amount);
-            final totalTax = InvoiceService.taxFor(chargeList);
+            final totalCharges = chargeList.fold<double>(
+              0,
+              (s, c) => s + c.amount,
+            );
+            final totalTax = InvoiceService.taxFor(
+              chargeList,
+              gstApplicable: gstApplicable,
+            );
             final totalPaid = payList.fold<double>(0, (s, p) => s + p.amount);
             final balance = totalCharges + totalTax - totalPaid;
             final folioRow = folioAsync.asData?.value;
@@ -78,8 +86,11 @@ class _FolioScreenState extends ConsumerState<FolioScreen> {
                     ),
                     child: const Row(
                       children: [
-                        Icon(Icons.lock_outline_rounded,
-                            color: AppColors.navy, size: 20),
+                        Icon(
+                          Icons.lock_outline_rounded,
+                          color: AppColors.navy,
+                          size: 20,
+                        ),
                         SizedBox(width: 10),
                         Expanded(
                           child: Text(
@@ -167,7 +178,9 @@ class _FolioScreenState extends ConsumerState<FolioScreen> {
                 Card(
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
-                        horizontal: 16, vertical: 10),
+                      horizontal: 16,
+                      vertical: 10,
+                    ),
                     child: Column(
                       children: [
                         _AmountRow(
@@ -176,14 +189,11 @@ class _FolioScreenState extends ConsumerState<FolioScreen> {
                         ),
                         const Divider(height: 18),
                         _AmountRow(
-                          label: 'GST',
+                          label: gstApplicable ? 'GST' : 'GST (not applicable)',
                           value: inr.format(totalTax),
                         ),
                         const Divider(height: 18),
-                        _AmountRow(
-                          label: 'Paid',
-                          value: inr.format(totalPaid),
-                        ),
+                        _AmountRow(label: 'Paid', value: inr.format(totalPaid)),
                         const Divider(height: 18),
                         _AmountRow(
                           label: 'Balance due',
@@ -233,11 +243,12 @@ class _FolioScreenState extends ConsumerState<FolioScreen> {
                           children: [
                             for (var i = 0; i < chargeList.length; i++) ...[
                               if (i > 0)
-                                const Divider(height: 1, indent: 16, endIndent: 16),
-                              _ChargeTile(
-                                charge: chargeList[i],
-                                inr: inr,
-                              ),
+                                const Divider(
+                                  height: 1,
+                                  indent: 16,
+                                  endIndent: 16,
+                                ),
+                              _ChargeTile(charge: chargeList[i], inr: inr),
                             ],
                           ],
                         ),
@@ -267,20 +278,27 @@ class _FolioScreenState extends ConsumerState<FolioScreen> {
                           children: [
                             for (var i = 0; i < payList.length; i++) ...[
                               if (i > 0)
-                                const Divider(height: 1, indent: 16, endIndent: 16),
+                                const Divider(
+                                  height: 1,
+                                  indent: 16,
+                                  endIndent: 16,
+                                ),
                               ListTile(
                                 onTap: () => _sharePayment(payList[i]),
                                 leading: Container(
                                   width: 38,
                                   height: 38,
                                   decoration: BoxDecoration(
-                                    color: PaymentMethod.color(payList[i].method)
-                                        .withValues(alpha: 0.1),
+                                    color: PaymentMethod.color(
+                                      payList[i].method,
+                                    ).withValues(alpha: 0.1),
                                     borderRadius: BorderRadius.circular(12),
                                   ),
                                   child: Icon(
                                     PaymentMethod.icon(payList[i].method),
-                                    color: PaymentMethod.color(payList[i].method),
+                                    color: PaymentMethod.color(
+                                      payList[i].method,
+                                    ),
                                     size: 19,
                                   ),
                                 ),
@@ -292,7 +310,10 @@ class _FolioScreenState extends ConsumerState<FolioScreen> {
                                   ),
                                 ),
                                 subtitle: Text(
-                                  TimeFormat.format(payList[i].paidAt, use24: use24),
+                                  TimeFormat.format(
+                                    payList[i].paidAt,
+                                    use24: use24,
+                                  ),
                                   style: const TextStyle(fontSize: 11.5),
                                 ),
                                 trailing: Text(
@@ -319,8 +340,9 @@ class _FolioScreenState extends ConsumerState<FolioScreen> {
                 ),
                 const SizedBox(height: 10),
                 FilledButton.icon(
-                  onPressed:
-                      actionsDisabled ? null : () => _guarded(_addPayment),
+                  onPressed: actionsDisabled
+                      ? null
+                      : () => _guarded(_addPayment),
                   style: FilledButton.styleFrom(
                     backgroundColor: AppColors.gold,
                     foregroundColor: AppColors.navy,
@@ -330,7 +352,8 @@ class _FolioScreenState extends ConsumerState<FolioScreen> {
                 ),
                 const SizedBox(height: 10),
                 OutlinedButton.icon(
-                  onPressed: (actionsDisabled ||
+                  onPressed:
+                      (actionsDisabled ||
                           invoiceIssued ||
                           chargeList.isEmpty ||
                           balance > 0.01)
@@ -340,7 +363,9 @@ class _FolioScreenState extends ConsumerState<FolioScreen> {
                   label: Text(
                     invoiceIssued
                         ? 'Invoice issued: ${invoiceRow['number']}'
-                        : 'Issue GST invoice',
+                        : (gstApplicable
+                              ? 'Issue GST invoice'
+                              : 'Issue invoice'),
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
@@ -384,9 +409,8 @@ class _FolioScreenState extends ConsumerState<FolioScreen> {
 
   void _snack(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _addExtra() async {
@@ -398,10 +422,14 @@ class _FolioScreenState extends ConsumerState<FolioScreen> {
       builder: (c) => SimpleDialog(
         title: const Text('Add extra charge'),
         children: extras
-            .map((e) => SimpleDialogOption(
-                  onPressed: () => Navigator.pop(c, e.id),
-                  child: Text('${e.name} — ₹${e.price.toStringAsFixed(0)} (+${e.gstRate}% GST)'),
-                ))
+            .map(
+              (e) => SimpleDialogOption(
+                onPressed: () => Navigator.pop(c, e.id),
+                child: Text(
+                  '${e.name} — ₹${e.price.toStringAsFixed(0)} (+${e.gstRate}% GST)',
+                ),
+              ),
+            )
             .toList(),
       ),
     );
@@ -429,38 +457,49 @@ class _FolioScreenState extends ConsumerState<FolioScreen> {
       builder: (c) => StatefulBuilder(
         builder: (c, setDialogState) => AlertDialog(
           title: const Text('Take payment'),
-          content: Column(mainAxisSize: MainAxisSize.min, children: [
-            TextField(
-              controller: controller,
-              decoration: const InputDecoration(labelText: 'Amount (₹)'),
-              keyboardType: TextInputType.number,
-            ),
-            const SizedBox(height: 12),
-            DropdownButtonFormField<String>(
-              initialValue: method,
-              items: PaymentMethod.all
-                  .map((m) => DropdownMenuItem(
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: controller,
+                decoration: const InputDecoration(labelText: 'Amount (₹)'),
+                keyboardType: TextInputType.number,
+              ),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                initialValue: method,
+                items: PaymentMethod.all
+                    .map(
+                      (m) => DropdownMenuItem(
                         value: m,
                         child: Text(PaymentMethod.label(m)),
-                      ))
-                  .toList(),
-              onChanged: (v) => setDialogState(() => method = v!),
-            ),
-            if (dialogError != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text(dialogError!,
-                    style: const TextStyle(color: Colors.red)),
+                      ),
+                    )
+                    .toList(),
+                onChanged: (v) => setDialogState(() => method = v!),
               ),
-          ]),
+              if (dialogError != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    dialogError!,
+                    style: const TextStyle(color: Colors.red),
+                  ),
+                ),
+            ],
+          ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
+            TextButton(
+              onPressed: () => Navigator.pop(c),
+              child: const Text('Cancel'),
+            ),
             ElevatedButton(
               onPressed: () {
                 final v = double.tryParse(controller.text.trim());
                 if (v == null || v <= 0) {
                   setDialogState(
-                      () => dialogError = 'Enter an amount greater than 0');
+                    () => dialogError = 'Enter an amount greater than 0',
+                  );
                 } else {
                   Navigator.pop(c, v);
                 }
@@ -473,7 +512,11 @@ class _FolioScreenState extends ConsumerState<FolioScreen> {
     );
     controller.dispose();
     if (amount == null || !mounted) return;
-    final payment = await db.addPayment(folioId: folioId, amount: amount, method: method);
+    final payment = await db.addPayment(
+      folioId: folioId,
+      amount: amount,
+      method: method,
+    );
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -498,7 +541,10 @@ class _FolioScreenState extends ConsumerState<FolioScreen> {
         use24: use24,
       );
       if (kIsWeb) {
-        await Printing.sharePdf(bytes: bytes, filename: 'receipt-${payment.receiptNo}.pdf');
+        await Printing.sharePdf(
+          bytes: bytes,
+          filename: 'receipt-${payment.receiptNo}.pdf',
+        );
       } else {
         await Printing.layoutPdf(
           onLayout: (_) async => bytes,
@@ -508,7 +554,8 @@ class _FolioScreenState extends ConsumerState<FolioScreen> {
           await sharePdf(
             bytes,
             'receipt-${payment.receiptNo}.pdf',
-            text: 'Receipt #${payment.receiptNo} — ${PaymentMethod.label(payment.method)}',
+            text:
+                'Receipt #${payment.receiptNo} — ${PaymentMethod.label(payment.method)}',
           );
         } catch (_) {
           // Sharing is a convenience — the PDF was already printed.
@@ -529,23 +576,32 @@ class _FolioScreenState extends ConsumerState<FolioScreen> {
       builder: (c) => StatefulBuilder(
         builder: (c, setDialogState) => AlertDialog(
           title: const Text('Guest state code needed'),
-          content: Column(mainAxisSize: MainAxisSize.min, children: [
-            const Text(
-                'This guest has no state code on record. Enter the 2-digit code (e.g. 22) to decide CGST/SGST vs IGST.'),
-            TextField(
-              controller: controller,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: 'State code'),
-            ),
-            if (error != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text(error!,
-                    style: const TextStyle(color: Colors.red)),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'This guest has no state code on record. Enter the 2-digit code (e.g. 22) to decide CGST/SGST vs IGST.',
               ),
-          ]),
+              TextField(
+                controller: controller,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: 'State code'),
+              ),
+              if (error != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    error!,
+                    style: const TextStyle(color: Colors.red),
+                  ),
+                ),
+            ],
+          ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
+            TextButton(
+              onPressed: () => Navigator.pop(c),
+              child: const Text('Cancel'),
+            ),
             ElevatedButton(
               onPressed: () {
                 final t = controller.text.trim();
@@ -577,6 +633,8 @@ class _FolioScreenState extends ConsumerState<FolioScreen> {
       }
 
       final property = await db.property();
+      final gstApplicable = property.gstApplicable;
+      final docLabel = gstApplicable ? 'GST invoice' : 'Invoice';
       final fy = InvoiceService.fyOf(DateTime.now());
       final service = InvoiceService();
 
@@ -604,7 +662,7 @@ class _FolioScreenState extends ConsumerState<FolioScreen> {
           .single();
 
       var stateCode = ((guestRow['state_code'] as String?) ?? '').trim();
-      if (stateCode.isEmpty) {
+      if (gstApplicable && stateCode.isEmpty) {
         if (!mounted) return;
         final entered = await _promptStateCode();
         if (!mounted) return;
@@ -616,7 +674,7 @@ class _FolioScreenState extends ConsumerState<FolioScreen> {
         await db.setGuestStateCode(guestRow['id'] as String, stateCode);
         guestRow['state_code'] = stateCode;
       }
-      final intraState = stateCode == property.stateCode;
+      final intraState = !gstApplicable || stateCode == property.stateCode;
 
       final totals = service.build(
         number: '',
@@ -624,6 +682,7 @@ class _FolioScreenState extends ConsumerState<FolioScreen> {
         charges: chargeList,
         intraState: intraState,
         issuedAt: DateTime.now(),
+        gstApplicable: gstApplicable,
       );
       final issued = await db.issueInvoice(
         folioId: folioId,
@@ -648,6 +707,7 @@ class _FolioScreenState extends ConsumerState<FolioScreen> {
         charges: chargeList,
         intraState: intraState,
         issuedAt: DateTime.parse(issued['issued_at'] as String),
+        gstApplicable: gstApplicable,
       );
       Uint8List bytes;
       try {
@@ -675,19 +735,22 @@ class _FolioScreenState extends ConsumerState<FolioScreen> {
       } else {
         await Printing.layoutPdf(
           onLayout: (_) async => bytes,
-          name: 'GST invoice $number',
+          name: '$docLabel $number',
         );
         try {
           await sharePdf(
             bytes,
             '$number.pdf',
-            text: 'GST invoice $number — total ₹${invoice.total.toStringAsFixed(2)}',
+            text:
+                '$docLabel $number — total ₹${invoice.total.toStringAsFixed(2)}',
           );
         } catch (_) {
           // Sharing is a convenience — the PDF was already printed.
         }
       }
-      _snack('GST invoice $number issued — total ₹${invoice.total.toStringAsFixed(2)}');
+      _snack(
+        '$docLabel $number issued — total ₹${invoice.total.toStringAsFixed(2)}',
+      );
     });
   }
 
@@ -698,12 +761,20 @@ class _FolioScreenState extends ConsumerState<FolioScreen> {
       final charges =
           ref.read(_chargesProvider(folioId)).asData?.value ?? const <Charge>[];
       final payments =
-          ref.read(_paymentsProvider(folioId)).asData?.value ?? const <Payment>[];
-      final balance = charges.fold<double>(0, (s, c) => s + c.amount) +
-          InvoiceService.taxFor(charges) -
+          ref.read(_paymentsProvider(folioId)).asData?.value ??
+          const <Payment>[];
+      final property = await db.property();
+      final balance =
+          charges.fold<double>(0, (s, c) => s + c.amount) +
+          InvoiceService.taxFor(
+            charges,
+            gstApplicable: property.gstApplicable,
+          ) -
           payments.fold<double>(0, (s, p) => s + p.amount);
       if (balance > 0.01) {
-        _snack('Collect the outstanding ${inr.format(balance)} before check-out');
+        _snack(
+          'Collect the outstanding ${inr.format(balance)} before check-out',
+        );
         return;
       }
 
@@ -722,12 +793,17 @@ class _FolioScreenState extends ConsumerState<FolioScreen> {
         builder: (c) => AlertDialog(
           title: const Text('Check out?'),
           content: const Text(
-              'Close the folio and check out this guest? The room will be marked for cleaning.'),
+            'Close the folio and check out this guest? The room will be marked for cleaning.',
+          ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+            TextButton(
+              onPressed: () => Navigator.pop(c, false),
+              child: const Text('Cancel'),
+            ),
             ElevatedButton(
-                onPressed: () => Navigator.pop(c, true),
-                child: const Text('Check out')),
+              onPressed: () => Navigator.pop(c, true),
+              child: const Text('Check out'),
+            ),
           ],
         ),
       );
@@ -741,10 +817,13 @@ class _FolioScreenState extends ConsumerState<FolioScreen> {
           .single();
       await db.setBookingStatus(bookingId, 'checked-out');
       await db.setRoomStatus(roomRow['room_id'] as String, 'cleaning');
-      await db.client.from('folio').update({
-        'status': 'closed',
-        'closed_at': DateTime.now().toUtc().toIso8601String(),
-      }).eq('id', folioId);
+      await db.client
+          .from('folio')
+          .update({
+            'status': 'closed',
+            'closed_at': DateTime.now().toUtc().toIso8601String(),
+          })
+          .eq('id', folioId);
       if (mounted) context.go('/dashboard/rooms');
     });
   }
@@ -872,13 +951,19 @@ class _ChargeTile extends StatelessWidget {
   }
 }
 
-final _chargesProvider =
-    StreamProvider.family((ref, String folioId) => ref.watch(dbProvider).chargesStream(folioId));
-final _paymentsProvider =
-    StreamProvider.family((ref, String folioId) => ref.watch(dbProvider).paymentsStream(folioId));
+final _chargesProvider = StreamProvider.family(
+  (ref, String folioId) => ref.watch(dbProvider).chargesStream(folioId),
+);
+final _paymentsProvider = StreamProvider.family(
+  (ref, String folioId) => ref.watch(dbProvider).paymentsStream(folioId),
+);
 final _folioProvider = FutureProvider.family((ref, String folioId) async {
   final db = ref.watch(dbProvider);
   return db.client.from('folio').select().eq('id', folioId).maybeSingle();
 });
 final _invoiceProvider = FutureProvider.family(
-    (ref, String folioId) => ref.watch(dbProvider).invoiceForFolio(folioId));
+  (ref, String folioId) => ref.watch(dbProvider).invoiceForFolio(folioId),
+);
+final _propertyProvider = FutureProvider.autoDispose<Property>(
+  (ref) => ref.watch(dbProvider).property(),
+);

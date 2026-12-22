@@ -12,7 +12,9 @@
 #   8_admin_fixes.sql     admin policy corrections
 #   9_gstin_check.sql     GSTIN check-digit constraint
 #  10_security_fixes.sql  room DELETE, last-admin guard, receipt numbers, …
-#  all.sql                1 + 2 + 3 + 4 + 5 + 6 + 7 + 8 + 9 + 10
+#  11_expense.sql        hotel expenses ledger
+#  12_cash_handover.sql  property GST switch + daily cash handover to owner
+#  all.sql                1 + 2 + 3 + 4 + 5 + 6 + 7 + 8 + 9 + 10 + 11 + 12
 set -euo pipefail
 
 REPO="${1:-/root/gphms}"
@@ -37,12 +39,14 @@ copy admin_fixes.sql       8_admin_fixes.sql
 copy gstin_check.sql       9_gstin_check.sql
 copy security_fixes.sql   10_security_fixes.sql
 copy expense.sql          11_expense.sql
+copy 12_cash_handover.sql 12_cash_handover.sql
 
 echo "==> building all.sql"
 {
   for f in 1_schema.sql 2_seed_rooms.sql 3_night_audit.sql 4_seed_staff.sql \
            5_storage.sql 6_grants.sql 7_fix_rls.sql 8_admin_fixes.sql \
-           9_gstin_check.sql 10_security_fixes.sql 11_expense.sql; do
+           9_gstin_check.sql 10_security_fixes.sql 11_expense.sql \
+           12_cash_handover.sql; do
     [ -f "$DEST/$f" ] || continue
     echo ""
     echo "-- ==========================================================================="

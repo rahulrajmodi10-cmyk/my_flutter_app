@@ -40,10 +40,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         future: _property,
         builder: (context, snap) {
           if (snap.hasError) {
-            return AppErrorState(
-              message: '${snap.error}',
-              onRetry: _reload,
-            );
+            return AppErrorState(message: '${snap.error}', onRetry: _reload);
           }
           if (!snap.hasData) {
             return const AppLoading(label: 'Loading settings…');
@@ -87,8 +84,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                               color: AppColors.gold,
                               borderRadius: BorderRadius.circular(14),
                             ),
-                            child: const Icon(Icons.apartment_rounded,
-                                color: AppColors.navy, size: 24),
+                            child: const Icon(
+                              Icons.apartment_rounded,
+                              color: AppColors.navy,
+                              size: 24,
+                            ),
                           ),
                           const SizedBox(width: 12),
                           Expanded(
@@ -118,11 +118,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           if (isAdmin)
                             IconButton(
                               tooltip: 'Edit property',
-                              onPressed: () =>
-                                  _editProperty(context, ref, p),
+                              onPressed: () => _editProperty(context, ref, p),
                               style: IconButton.styleFrom(
-                                backgroundColor:
-                                    Colors.white.withValues(alpha: 0.12),
+                                backgroundColor: Colors.white.withValues(
+                                  alpha: 0.12,
+                                ),
                                 foregroundColor: Colors.white,
                               ),
                               icon: const Icon(Icons.edit_outlined, size: 19),
@@ -143,10 +143,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         spacing: 8,
                         runSpacing: 8,
                         children: [
-                          _HeroChip(
-                            icon: Icons.phone_outlined,
-                            label: p.phone,
-                          ),
+                          _HeroChip(icon: Icons.phone_outlined, label: p.phone),
                           _HeroChip(
                             icon: Icons.verified_outlined,
                             label: p.gstin,
@@ -169,8 +166,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     ),
                     child: Row(
                       children: [
-                        const Icon(Icons.warning_amber_rounded,
-                            size: 18, color: AppColors.danger),
+                        const Icon(
+                          Icons.warning_amber_rounded,
+                          size: 18,
+                          color: AppColors.danger,
+                        ),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
@@ -188,9 +188,56 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ],
                 const SizedBox(height: 14),
                 Card(
+                  child: SwitchListTile(
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 4,
+                    ),
+                    secondary: Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: AppColors.goldSoft,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Icon(
+                        p.gstApplicable
+                            ? Icons.receipt_long_rounded
+                            : Icons.receipt_outlined,
+                        size: 20,
+                        color: AppColors.navy,
+                      ),
+                    ),
+                    title: const Text(
+                      'GST applicable',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.navy,
+                      ),
+                    ),
+                    subtitle: Text(
+                      p.gstApplicable
+                          ? 'On — invoices show GST, CGST/SGST or IGST'
+                          : 'Off — invoices are issued without GST',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                    value: p.gstApplicable,
+                    onChanged: isAdmin
+                        ? (value) => _toggleGst(context, ref, value)
+                        : null,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Card(
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
-                        horizontal: 16, vertical: 8),
+                      horizontal: 16,
+                      vertical: 8,
+                    ),
                     child: Column(
                       children: [
                         _InfoRow(
@@ -222,8 +269,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       const SizedBox(height: 10),
                       _TimeFormatControl(
                         use24: use24,
-                        onSelected: (v) =>
-                            ref.read(timeFormatControllerProvider).set24Hours(v),
+                        onSelected: (v) => ref
+                            .read(timeFormatControllerProvider)
+                            .set24Hours(v),
                       ),
                     ],
                   ),
@@ -279,10 +327,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       _SettingsTile(
                         icon: Icons.nightlight_round,
                         title: 'Night audit',
-                        subtitle:
-                            'Post room charges for every night stayed (idempotent)',
-                        trailing: const Icon(Icons.play_circle_outline_rounded,
-                            color: AppColors.navy),
+                        subtitle: 'Post room charges for every night stayed (idempotent)',
+                        trailing: const Icon(
+                          Icons.play_circle_outline_rounded,
+                          color: AppColors.navy,
+                        ),
                         onTap: () => _runNightAudit(context, ref),
                       ),
                       _SettingsTile(
@@ -307,8 +356,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     ),
                     child: const Row(
                       children: [
-                        Icon(Icons.info_outline_rounded,
-                            size: 20, color: AppColors.textMuted),
+                        Icon(
+                          Icons.info_outline_rounded,
+                          size: 20,
+                          color: AppColors.textMuted,
+                        ),
                         SizedBox(width: 10),
                         Expanded(
                           child: Text(
@@ -332,13 +384,46 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
   }
 
-  Future<void> _editProperty(BuildContext context, WidgetRef ref, Property p) async {
+  Future<void> _toggleGst(
+    BuildContext context,
+    WidgetRef ref,
+    bool value,
+  ) async {
+    try {
+      await ref.read(dbProvider).updateProperty({'gst_applicable': value});
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              value
+                  ? 'GST turned on — invoices will include GST'
+                  : 'GST turned off — invoices will be issued without GST',
+            ),
+          ),
+        );
+      }
+      _reload();
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not update GST setting: $e')),
+        );
+      }
+    }
+  }
+
+  Future<void> _editProperty(
+    BuildContext context,
+    WidgetRef ref,
+    Property p,
+  ) async {
     final name = TextEditingController(text: p.name);
     final legal = TextEditingController(text: p.legalName);
     final address = TextEditingController(text: p.address);
     final phone = TextEditingController(text: p.phone);
     final gstin = TextEditingController(text: p.gstin);
     final prefix = TextEditingController(text: p.invoicePrefix);
+    var gstValue = p.gstApplicable;
     // Live GSTIN validation: shows the exact problem (e.g. wrong check digit)
     // and blocks saving a GSTIN that would fail e-GST validation on invoices.
     final gstinError = ValueNotifier<String?>(null);
@@ -352,50 +437,85 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     });
     final ok = await showDialog<bool>(
       context: context,
-      builder: (c) => AlertDialog(
-        title: const Text('Edit property'),
-        content: SingleChildScrollView(
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            TextField(controller: name, decoration: const InputDecoration(labelText: 'Hotel name')),
-            const SizedBox(height: 12),
-            TextField(controller: legal, decoration: const InputDecoration(labelText: 'Legal name (on invoices)')),
-            const SizedBox(height: 12),
-            TextField(controller: address, decoration: const InputDecoration(labelText: 'Address'), maxLines: 2),
-            const SizedBox(height: 12),
-            TextField(controller: phone, decoration: const InputDecoration(labelText: 'Phone'), keyboardType: TextInputType.phone),
-            const SizedBox(height: 12),
-            TextField(
-              controller: prefix,
-              textCapitalization: TextCapitalization.characters,
-              decoration: const InputDecoration(
-                  labelText: 'Invoice prefix (e.g. INV, GP-INV)'),
-            ),
-            const SizedBox(height: 12),
-            ValueListenableBuilder<String?>(
-              valueListenable: gstinError,
-              builder: (context, err, _) => TextField(
-                controller: gstin,
-                textCapitalization: TextCapitalization.characters,
-                decoration: InputDecoration(
-                  labelText: 'GSTIN (15 chars)',
-                  errorText: err,
-                  helperText: err == null ? 'Format + check digit verified' : null,
-                  helperMaxLines: 2,
+      builder: (c) => StatefulBuilder(
+        builder: (c, setDialogState) => AlertDialog(
+          title: const Text('Edit property'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: name,
+                  decoration: const InputDecoration(labelText: 'Hotel name'),
                 ),
-              ),
-            ),
-          ]),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
-          ValueListenableBuilder<String?>(
-            valueListenable: gstinError,
-            builder: (context, err, _) => ElevatedButton(
-              onPressed: err == null ? () => Navigator.pop(c, true) : null,
-              child: const Text('Save'),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: legal,
+                  decoration: const InputDecoration(
+                    labelText: 'Legal name (on invoices)',
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: address,
+                  decoration: const InputDecoration(labelText: 'Address'),
+                  maxLines: 2,
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: phone,
+                  decoration: const InputDecoration(labelText: 'Phone'),
+                  keyboardType: TextInputType.phone,
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: prefix,
+                  textCapitalization: TextCapitalization.characters,
+                  decoration: const InputDecoration(
+                    labelText: 'Invoice prefix (e.g. INV, GP-INV)',
+                  ),
+                ),
+                const SizedBox(height: 12),
+                ValueListenableBuilder<String?>(
+                  valueListenable: gstinError,
+                  builder: (context, err, _) => TextField(
+                    controller: gstin,
+                    textCapitalization: TextCapitalization.characters,
+                    decoration: InputDecoration(
+                      labelText: 'GSTIN (15 chars)',
+                      errorText: err,
+                      helperText: err == null
+                          ? 'Format + check digit verified'
+                          : null,
+                      helperMaxLines: 2,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('GST applicable'),
+                  subtitle: const Text('Off issues invoices without GST'),
+                  value: gstValue,
+                  onChanged: (v) => setDialogState(() => gstValue = v),
+                ),
+              ],
             ),
           ),
-        ],
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(c, false),
+              child: const Text('Cancel'),
+            ),
+            ValueListenableBuilder<String?>(
+              valueListenable: gstinError,
+              builder: (context, err, _) => ElevatedButton(
+                onPressed: err == null ? () => Navigator.pop(c, true) : null,
+                child: const Text('Save'),
+              ),
+            ),
+          ],
+        ),
       ),
     );
     gstinError.dispose();
@@ -419,7 +539,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-              content: Text('Invoice prefix must be 1–10 letters/digits/hyphen')),
+            content: Text('Invoice prefix must be 1–10 letters/digits/hyphen'),
+          ),
         );
       }
       disposeAll();
@@ -434,15 +555,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         'phone': phone.text.trim(),
         'gstin': gstin.text.trim(),
         'invoice_prefix': prefixValue,
+        'gst_applicable': gstValue,
       });
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Saved — reopen Settings to see changes')),
+          const SnackBar(
+            content: Text('Saved — reopen Settings to see changes'),
+          ),
         );
       }
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Save failed: $e')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Save failed: $e')));
       }
     }
     disposeAll();
@@ -467,21 +592,33 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           'never duplicated.',
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
-          ElevatedButton(onPressed: () => Navigator.pop(c, true), child: const Text('Run')),
+          TextButton(
+            onPressed: () => Navigator.pop(c, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(c, true),
+            child: const Text('Run'),
+          ),
         ],
       ),
     );
     if (confirmed != true) return;
 
-    messenger.showSnackBar(const SnackBar(content: Text('Running night audit…')));
+    messenger.showSnackBar(
+      const SnackBar(content: Text('Running night audit…')),
+    );
     try {
       final posted = await db.runNightAudit();
-      messenger.showSnackBar(SnackBar(
-        content: Text(posted == 0
-            ? 'Night audit complete — no new charges were due'
-            : 'Night audit complete — posted $posted room charge${posted == 1 ? '' : 's'}'),
-      ));
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            posted == 0
+                ? 'Night audit complete — no new charges were due'
+                : 'Night audit complete — posted $posted room charge${posted == 1 ? '' : 's'}',
+          ),
+        ),
+      );
     } catch (e) {
       messenger.showSnackBar(SnackBar(content: Text('Night audit failed: $e')));
     }
@@ -496,26 +633,37 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       builder: (c) => StatefulBuilder(
         builder: (c, setState) => AlertDialog(
           title: const Text('Change my PIN'),
-          content: Column(mainAxisSize: MainAxisSize.min, children: [
-            TextField(
-              controller: pin,
-              decoration: const InputDecoration(labelText: 'New PIN (min 6 characters)'),
-              obscureText: true,
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: confirm,
-              decoration: const InputDecoration(labelText: 'Repeat PIN'),
-              obscureText: true,
-            ),
-            if (error != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 10),
-                child: Text(error!, style: const TextStyle(color: Colors.red, fontSize: 12)),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: pin,
+                decoration: const InputDecoration(
+                  labelText: 'New PIN (min 6 characters)',
+                ),
+                obscureText: true,
               ),
-          ]),
+              const SizedBox(height: 12),
+              TextField(
+                controller: confirm,
+                decoration: const InputDecoration(labelText: 'Repeat PIN'),
+                obscureText: true,
+              ),
+              if (error != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: Text(
+                    error!,
+                    style: const TextStyle(color: Colors.red, fontSize: 12),
+                  ),
+                ),
+            ],
+          ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+            TextButton(
+              onPressed: () => Navigator.pop(c, false),
+              child: const Text('Cancel'),
+            ),
             ElevatedButton(
               onPressed: () {
                 if (pin.text.length < 6) {
@@ -539,12 +687,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       await ref.read(dbProvider).changeOwnPin(pin.text);
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('PIN updated — use it next time you sign in')),
+          const SnackBar(
+            content: Text('PIN updated — use it next time you sign in'),
+          ),
         );
       }
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not change PIN: $e')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Could not change PIN: $e')));
       }
     }
   }
@@ -638,8 +789,11 @@ class _TimeFormatControl extends StatelessWidget {
                 color: AppColors.goldSoft,
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: const Icon(Icons.access_time_rounded,
-                  size: 20, color: AppColors.navy),
+              child: const Icon(
+                Icons.access_time_rounded,
+                size: 20,
+                color: AppColors.navy,
+              ),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -648,12 +802,19 @@ class _TimeFormatControl extends StatelessWidget {
                 children: [
                   const Text(
                     'Time format',
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.navy),
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.navy,
+                    ),
                   ),
                   const SizedBox(height: 2),
                   Text(
                     use24 ? '24-hour (HH:mm)' : '12-hour (h:mm a)',
-                    style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppColors.textMuted,
+                    ),
                   ),
                 ],
               ),
@@ -663,10 +824,7 @@ class _TimeFormatControl extends StatelessWidget {
               onPressed: (i) => onSelected(i == 1),
               constraints: const BoxConstraints(minWidth: 58, minHeight: 36),
               borderRadius: BorderRadius.circular(10),
-              children: const [
-                Text('12h'),
-                Text('24h'),
-              ],
+              children: const [Text('12h'), Text('24h')],
             ),
           ],
         ),
@@ -682,9 +840,7 @@ class _SettingsGroup extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      child: Column(children: children),
-    );
+    return Card(child: Column(children: children));
   }
 }
 
@@ -752,14 +908,15 @@ class _SettingsTile extends StatelessWidget {
                 ),
                 const SizedBox(width: 6),
                 trailing ??
-                    const Icon(Icons.chevron_right_rounded,
-                        color: AppColors.textMuted),
+                    const Icon(
+                      Icons.chevron_right_rounded,
+                      color: AppColors.textMuted,
+                    ),
               ],
             ),
           ),
         ),
-        if (showDivider)
-          const Divider(height: 1, indent: 66, endIndent: 14),
+        if (showDivider) const Divider(height: 1, indent: 66, endIndent: 14),
       ],
     );
   }

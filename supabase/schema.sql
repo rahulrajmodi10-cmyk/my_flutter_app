@@ -29,6 +29,7 @@ create table if not exists property (
   invoice_prefix text not null default 'INV',
   check_in_time time not null default '14:00',
   check_out_time time not null default '11:00',
+  gst_applicable boolean not null default true,
   created_at timestamptz not null default now()
 );
 insert into property (id, name, legal_name, address, phone, gstin, state_code, state_name)

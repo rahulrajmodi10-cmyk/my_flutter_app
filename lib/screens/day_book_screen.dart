@@ -92,9 +92,9 @@ class _DayBookScreenState extends ConsumerState<DayBookScreen> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not share Day Book: $e')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Could not share Day Book: $e')));
       }
     } finally {
       if (mounted) setState(() => _sharing = false);
@@ -128,10 +128,7 @@ class _DayBookScreenState extends ConsumerState<DayBookScreen> {
           future: _future,
           builder: (context, snap) {
             if (snap.hasError) {
-              return AppErrorState(
-                message: '${snap.error}',
-                onRetry: _reload,
-              );
+              return AppErrorState(message: '${snap.error}', onRetry: _reload);
             }
             if (!snap.hasData) {
               return const AppLoading(label: 'Reconciling the day…');
@@ -152,6 +149,15 @@ class _DayBookScreenState extends ConsumerState<DayBookScreen> {
                 _ReconciliationCard(data),
                 const SizedBox(height: 10),
                 _SummaryCard(data: data, inr: inr),
+                const SizedBox(height: 10),
+                _CashHandoverCard(
+                  key: ValueKey(
+                    'cash-${data.date.toIso8601String()}-${data.cashHandover?.updatedAt?.millisecondsSinceEpoch}-${data.cashHandover?.handoverAmount}',
+                  ),
+                  data: data,
+                  inr: inr,
+                  onSaved: _reload,
+                ),
                 const SizedBox(height: 10),
                 _MethodBreakdown(data: data, inr: inr),
                 const SizedBox(height: 10),
@@ -180,11 +186,13 @@ class _DayBookScreenState extends ConsumerState<DayBookScreen> {
                 const Padding(
                   padding: EdgeInsets.symmetric(horizontal: 6),
                   child: Text(
-                    'Cash movement = cash collected − cash spent. The app does not '
-                    'store an opening till balance, so this is a movement figure, '
-                    'not a physical closing count.',
+                    'Cash movement = cash collected − cash spent. Use the cash '
+                    'handover card above to record the physical opening and '
+                    'closing count for the day.',
                     style: TextStyle(
-                        fontSize: 11.5, color: AppColors.textMuted),
+                      fontSize: 11.5,
+                      color: AppColors.textMuted,
+                    ),
                   ),
                 ),
               ],
@@ -238,7 +246,11 @@ class _DateHero extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Icon(Icons.menu_book_rounded, color: AppColors.gold, size: 22),
+              const Icon(
+                Icons.menu_book_rounded,
+                color: AppColors.gold,
+                size: 22,
+              ),
               const SizedBox(width: 8),
               const Text(
                 'DAILY CLOSING REPORT',
@@ -264,7 +276,9 @@ class _DateHero extends StatelessWidget {
           Row(
             children: [
               Icon(
-                reconciled ? Icons.verified_rounded : Icons.warning_amber_rounded,
+                reconciled
+                    ? Icons.verified_rounded
+                    : Icons.warning_amber_rounded,
                 color: reconciled ? AppColors.gold : Colors.orangeAccent,
                 size: 15,
               ),
@@ -342,7 +356,9 @@ class _ReconciliationCard extends StatelessWidget {
                 ),
                 const SizedBox(width: 8),
                 Text(
-                  ok ? 'Auto reconciliation passed' : 'Auto reconciliation findings',
+                  ok
+                      ? 'Auto reconciliation passed'
+                      : 'Auto reconciliation findings',
                   style: const TextStyle(
                     fontSize: 14.5,
                     fontWeight: FontWeight.w800,
@@ -369,13 +385,20 @@ class _ReconciliationCard extends StatelessWidget {
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Icon(Icons.warning_amber_rounded,
-                              size: 15, color: Colors.orange),
+                          const Icon(
+                            Icons.warning_amber_rounded,
+                            size: 15,
+                            color: Colors.orange,
+                          ),
                           const SizedBox(width: 6),
                           Expanded(
-                            child: Text(issue,
-                                style: const TextStyle(
-                                    fontSize: 12.5, color: Colors.black87)),
+                            child: Text(
+                              issue,
+                              style: const TextStyle(
+                                fontSize: 12.5,
+                                color: Colors.black87,
+                              ),
+                            ),
                           ),
                         ],
                       ),
@@ -486,15 +509,22 @@ class _Metric extends StatelessWidget {
           ),
           const SizedBox(width: 10),
           Expanded(
-            child: Text(label,
-                style: const TextStyle(
-                    fontSize: 13.5, color: AppColors.navyLight)),
-          ),
-          Text(value,
+            child: Text(
+              label,
               style: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w800,
-                  color: AppColors.navy)),
+                fontSize: 13.5,
+                color: AppColors.navyLight,
+              ),
+            ),
+          ),
+          Text(
+            value,
+            style: const TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w800,
+              color: AppColors.navy,
+            ),
+          ),
         ],
       ),
     );
@@ -529,24 +559,27 @@ class _MethodBreakdown extends StatelessWidget {
                 Expanded(child: SizedBox()),
                 SizedBox(
                   width: 92,
-                  child: Text('In',
-                      textAlign: TextAlign.right,
-                      style: TextStyle(
-                          fontSize: 11, color: AppColors.textMuted)),
+                  child: Text(
+                    'In',
+                    textAlign: TextAlign.right,
+                    style: TextStyle(fontSize: 11, color: AppColors.textMuted),
+                  ),
                 ),
                 SizedBox(
                   width: 92,
-                  child: Text('Out',
-                      textAlign: TextAlign.right,
-                      style: TextStyle(
-                          fontSize: 11, color: AppColors.textMuted)),
+                  child: Text(
+                    'Out',
+                    textAlign: TextAlign.right,
+                    style: TextStyle(fontSize: 11, color: AppColors.textMuted),
+                  ),
                 ),
                 SizedBox(
                   width: 92,
-                  child: Text('Net',
-                      textAlign: TextAlign.right,
-                      style: TextStyle(
-                          fontSize: 11, color: AppColors.textMuted)),
+                  child: Text(
+                    'Net',
+                    textAlign: TextAlign.right,
+                    style: TextStyle(fontSize: 11, color: AppColors.textMuted),
+                  ),
                 ),
               ],
             ),
@@ -558,35 +591,49 @@ class _MethodBreakdown extends StatelessWidget {
                     Expanded(
                       child: Row(
                         children: [
-                          Icon(PaymentMethod.icon(m),
-                              size: 16, color: PaymentMethod.color(m)),
+                          Icon(
+                            PaymentMethod.icon(m),
+                            size: 16,
+                            color: PaymentMethod.color(m),
+                          ),
                           const SizedBox(width: 6),
-                          Text(PaymentMethod.label(m),
-                              style: const TextStyle(
-                                  fontSize: 13, color: AppColors.navy)),
+                          Text(
+                            PaymentMethod.label(m),
+                            style: const TextStyle(
+                              fontSize: 13,
+                              color: AppColors.navy,
+                            ),
+                          ),
                         ],
                       ),
                     ),
                     SizedBox(
                       width: 92,
-                      child: Text(inr.format(data.totals.collectionFor(m)),
-                          textAlign: TextAlign.right,
-                          style: const TextStyle(fontSize: 12)),
+                      child: Text(
+                        inr.format(data.totals.collectionFor(m)),
+                        textAlign: TextAlign.right,
+                        style: const TextStyle(fontSize: 12),
+                      ),
                     ),
                     SizedBox(
                       width: 92,
-                      child: Text(inr.format(data.totals.expenseFor(m)),
-                          textAlign: TextAlign.right,
-                          style: const TextStyle(fontSize: 12)),
+                      child: Text(
+                        inr.format(data.totals.expenseFor(m)),
+                        textAlign: TextAlign.right,
+                        style: const TextStyle(fontSize: 12),
+                      ),
                     ),
                     SizedBox(
                       width: 92,
-                      child: Text(inr.format(data.totals.netFor(m)),
-                          textAlign: TextAlign.right,
-                          style: const TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.navy)),
+                      child: Text(
+                        inr.format(data.totals.netFor(m)),
+                        textAlign: TextAlign.right,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.navy,
+                        ),
+                      ),
                     ),
                   ],
                 ),
@@ -595,32 +642,47 @@ class _MethodBreakdown extends StatelessWidget {
             Row(
               children: [
                 const Expanded(
-                  child: Text('Total',
-                      style: TextStyle(
-                          fontSize: 13.5, fontWeight: FontWeight.w800)),
+                  child: Text(
+                    'Total',
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
                 ),
                 SizedBox(
                   width: 92,
-                  child: Text(inr.format(data.totals.collectionTotal),
-                      textAlign: TextAlign.right,
-                      style: const TextStyle(
-                          fontSize: 12.5, fontWeight: FontWeight.w800)),
+                  child: Text(
+                    inr.format(data.totals.collectionTotal),
+                    textAlign: TextAlign.right,
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
                 ),
                 SizedBox(
                   width: 92,
-                  child: Text(inr.format(data.totals.expenseTotal),
-                      textAlign: TextAlign.right,
-                      style: const TextStyle(
-                          fontSize: 12.5, fontWeight: FontWeight.w800)),
+                  child: Text(
+                    inr.format(data.totals.expenseTotal),
+                    textAlign: TextAlign.right,
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
                 ),
                 SizedBox(
                   width: 92,
-                  child: Text(inr.format(data.totals.net),
-                      textAlign: TextAlign.right,
-                      style: const TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.navy)),
+                  child: Text(
+                    inr.format(data.totals.net),
+                    textAlign: TextAlign.right,
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.navy,
+                    ),
+                  ),
                 ),
               ],
             ),
@@ -674,9 +736,377 @@ class _OperationsCard extends StatelessWidget {
             ),
             _Metric(
               label: 'Charges posted',
-              value: '${data.chargesPosted} · ${inr.format(data.chargesAmount)}',
+              value:
+                  '${data.chargesPosted} · ${inr.format(data.chargesAmount)}',
               icon: Icons.receipt_long_rounded,
               color: AppColors.navyLight,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CashHandoverCard extends ConsumerStatefulWidget {
+  final DayBookData data;
+  final NumberFormat inr;
+  final VoidCallback onSaved;
+
+  const _CashHandoverCard({
+    super.key,
+    required this.data,
+    required this.inr,
+    required this.onSaved,
+  });
+
+  @override
+  ConsumerState<_CashHandoverCard> createState() => _CashHandoverCardState();
+}
+
+class _CashHandoverCardState extends ConsumerState<_CashHandoverCard> {
+  late final TextEditingController _opening;
+  late final TextEditingController _counted;
+  late final TextEditingController _handover;
+  late final TextEditingController _note;
+  late bool _gstApplicable;
+  bool _saving = false;
+  bool _savingGst = false;
+
+  DayBookData get data => widget.data;
+
+  @override
+  void initState() {
+    super.initState();
+    final h = data.cashHandover;
+    _opening = TextEditingController(
+      text: _amountText(h?.openingCash ?? data.suggestedOpeningCash),
+    );
+    _counted = TextEditingController(
+      text: h == null ? '' : _amountText(h.countedClosing),
+    );
+    _handover = TextEditingController(
+      text: h == null ? '' : _amountText(h.handoverAmount),
+    );
+    _note = TextEditingController(text: h?.note ?? '');
+    _gstApplicable = data.gstApplicable;
+  }
+
+  @override
+  void dispose() {
+    _opening.dispose();
+    _counted.dispose();
+    _handover.dispose();
+    _note.dispose();
+    super.dispose();
+  }
+
+  static String _amountText(double value) {
+    if (value == value.roundToDouble()) return value.toStringAsFixed(0);
+    return value.toStringAsFixed(2);
+  }
+
+  static double _parse(TextEditingController controller) {
+    final text = controller.text.trim().replaceAll(',', '');
+    if (text.isEmpty) return 0;
+    return double.tryParse(text) ?? 0;
+  }
+
+  double get _expectedClosing =>
+      _parse(_opening) + data.totals.cashCollected - data.totals.cashSpent;
+
+  Future<void> _toggleGst(bool value) async {
+    if (_savingGst) return;
+    setState(() => _savingGst = true);
+    try {
+      await ref.read(dbProvider).updateProperty({'gst_applicable': value});
+      if (!mounted) return;
+      setState(() => _gstApplicable = value);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            value
+                ? 'GST turned on — invoices will include GST'
+                : 'GST turned off — invoices will be issued without GST',
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not change GST setting: $e')),
+      );
+    } finally {
+      if (mounted) setState(() => _savingGst = false);
+    }
+  }
+
+  Future<void> _save() async {
+    if (_saving) return;
+    final opening = _parse(_opening);
+    final counted = _parse(_counted);
+    final handover = _handover.text.trim().isEmpty
+        ? (counted > 0 ? counted : _expectedClosing)
+        : _parse(_handover);
+    if (opening < 0 || counted < 0 || handover < 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Amounts cannot be negative')),
+      );
+      return;
+    }
+    setState(() => _saving = true);
+    try {
+      await ref
+          .read(dbProvider)
+          .saveCashHandover(
+            date: data.date,
+            openingCash: opening,
+            cashCollected: data.totals.cashCollected,
+            cashExpenses: data.totals.cashSpent,
+            countedClosing: counted,
+            handoverAmount: handover,
+            gstApplicable: _gstApplicable,
+            note: _note.text,
+          );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Cash handover saved')));
+      widget.onSaved();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Could not save handover: $e\n'
+            'Run 12_cash_handover.sql in the Supabase SQL editor if not applied yet.',
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final staff = ref.watch(staffProvider);
+    final isAdmin = staff.asData?.value?.isAdmin ?? false;
+    final inr = widget.inr;
+    final saved = data.cashHandover;
+    final expected = _expectedClosing;
+    final hasCounted = _counted.text.trim().isNotEmpty;
+    final counted = _parse(_counted);
+    final difference = counted - expected;
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: AppColors.goldSoft,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(
+                    Icons.payments_outlined,
+                    size: 20,
+                    color: AppColors.navy,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Cash handover to owner',
+                        style: TextStyle(
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.navy,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        saved?.updatedAt == null
+                            ? 'Record daily opening and closing cash'
+                            : 'Last saved ${DateFormat('d MMM, h:mm a').format(saved!.updatedAt!.toLocal())}',
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          color: AppColors.textMuted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _opening,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              onChanged: (_) => setState(() {}),
+              decoration: const InputDecoration(
+                labelText: 'Opening cash (₹)',
+                helperText: 'Prefilled from previous day closing if available',
+              ),
+            ),
+            const SizedBox(height: 12),
+            _Metric(
+              label: 'Cash collected',
+              value: inr.format(data.totals.cashCollected),
+              icon: Icons.money,
+              color: AppColors.success,
+            ),
+            _Metric(
+              label: 'Cash spent',
+              value: inr.format(data.totals.cashSpent),
+              icon: Icons.money_off,
+              color: AppColors.danger,
+            ),
+            _Metric(
+              label: 'Expected closing',
+              value: inr.format(expected),
+              icon: Icons.calculate_outlined,
+              color: AppColors.navy,
+            ),
+            const SizedBox(height: 6),
+            TextField(
+              controller: _counted,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
+                labelText: 'Counted closing cash (₹)',
+                helperText: 'Physical cash in the till at closing',
+              ),
+            ),
+            if (hasCounted)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Row(
+                  children: [
+                    Icon(
+                      difference.abs() < 0.01
+                          ? Icons.check_circle_outline
+                          : Icons.warning_amber_rounded,
+                      size: 16,
+                      color: difference.abs() < 0.01
+                          ? AppColors.success
+                          : AppColors.danger,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      difference.abs() < 0.01
+                          ? 'Matches expected closing'
+                          : '${difference > 0 ? 'Excess' : 'Short'} ${inr.format(difference.abs())}',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: difference.abs() < 0.01
+                            ? AppColors.success
+                            : AppColors.danger,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _handover,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              decoration: const InputDecoration(
+                labelText: 'Cash handed to owner (₹)',
+                helperText: 'Leave blank to use counted closing',
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _note,
+              maxLines: 2,
+              decoration: const InputDecoration(
+                labelText: 'Note (optional)',
+                hintText: 'e.g. owner collected cash at 10 PM',
+              ),
+            ),
+            const SizedBox(height: 12),
+            Container(
+              decoration: BoxDecoration(
+                color: AppColors.goldSoft.withValues(alpha: 0.55),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: SwitchListTile(
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 2,
+                ),
+                secondary: Icon(
+                  _gstApplicable
+                      ? Icons.receipt_long_rounded
+                      : Icons.receipt_outlined,
+                  color: AppColors.navy,
+                  size: 21,
+                ),
+                title: const Text(
+                  'GST applicable',
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.navy,
+                  ),
+                ),
+                subtitle: Text(
+                  _gstApplicable
+                      ? 'On — invoices include GST'
+                      : 'Off — invoices issued without GST',
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    color: AppColors.textMuted,
+                  ),
+                ),
+                value: _gstApplicable,
+                onChanged: isAdmin && !_savingGst ? _toggleGst : null,
+              ),
+            ),
+            if (!isAdmin)
+              const Padding(
+                padding: EdgeInsets.only(top: 6, left: 4),
+                child: Text(
+                  'Only an admin can switch GST on/off.',
+                  style: TextStyle(fontSize: 11, color: AppColors.textMuted),
+                ),
+              ),
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: _saving ? null : _save,
+                icon: _saving
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.save_rounded, size: 18),
+                label: Text(
+                  _saving
+                      ? 'Saving…'
+                      : (saved == null
+                            ? 'Save cash handover'
+                            : 'Update cash handover'),
+                ),
+              ),
             ),
           ],
         ),
@@ -725,18 +1155,26 @@ class _EntryList extends StatelessWidget {
                   ),
                 ),
                 const Spacer(),
-                Text(subtitle,
-                    style: const TextStyle(
-                        fontSize: 11.5, color: AppColors.textMuted)),
+                Text(
+                  subtitle,
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    color: AppColors.textMuted,
+                  ),
+                ),
               ],
             ),
             const SizedBox(height: 6),
             if (entries.isEmpty)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 8),
-                child: Text('No $title.toLowerCase() recorded on this day.',
-                    style: const TextStyle(
-                        fontSize: 12.5, color: AppColors.textMuted)),
+                child: Text(
+                  'No $title.toLowerCase() recorded on this day.',
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    color: AppColors.textMuted,
+                  ),
+                ),
               )
             else
               for (final e in entries)
@@ -752,38 +1190,50 @@ class _EntryList extends StatelessWidget {
                               .withValues(alpha: 0.12),
                           borderRadius: BorderRadius.circular(10),
                         ),
-                        child: Icon(PaymentMethod.icon(e.method),
-                            size: 17, color: PaymentMethod.color(e.method)),
+                        child: Icon(
+                          PaymentMethod.icon(e.method),
+                          size: 17,
+                          color: PaymentMethod.color(e.method),
+                        ),
                       ),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(e.title,
-                                style: const TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w700,
-                                    color: AppColors.navy),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis),
+                            Text(
+                              e.title,
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.navy,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                             const SizedBox(height: 2),
                             Text(
                               '${TimeFormat.format(e.at, use24: use24)} · ${e.subtitle}',
                               style: const TextStyle(
-                                  fontSize: 11, color: AppColors.textMuted),
+                                fontSize: 11,
+                                color: AppColors.textMuted,
+                              ),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
                           ],
                         ),
                       ),
-                      Text(inr.format(e.amount),
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w800,
-                            color: e.isExpense ? AppColors.danger : AppColors.success,
-                          )),
+                      Text(
+                        inr.format(e.amount),
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                          color: e.isExpense
+                              ? AppColors.danger
+                              : AppColors.success,
+                        ),
+                      ),
                     ],
                   ),
                 ),

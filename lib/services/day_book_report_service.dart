@@ -26,15 +26,21 @@ class DayBookReportService {
         pageFormat: PdfPageFormat.a4,
         margin: const pw.EdgeInsets.all(32),
         build: (context) => [
-          pw.Text(property.legalName,
-              style: pw.TextStyle(fontSize: 18, fontWeight: pw.FontWeight.bold)),
+          pw.Text(
+            property.legalName,
+            style: pw.TextStyle(fontSize: 18, fontWeight: pw.FontWeight.bold),
+          ),
           pw.SizedBox(height: 2),
           pw.Text(property.address, style: const pw.TextStyle(fontSize: 9)),
-          pw.Text('Phone: ${property.phone}  |  GSTIN: ${property.gstin}',
-              style: const pw.TextStyle(fontSize: 9)),
+          pw.Text(
+            'Phone: ${property.phone}  |  GSTIN: ${property.gstin}',
+            style: const pw.TextStyle(fontSize: 9),
+          ),
           pw.SizedBox(height: 14),
-          pw.Text('DAY BOOK - DAILY CLOSING REPORT',
-              style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold)),
+          pw.Text(
+            'DAY BOOK - DAILY CLOSING REPORT',
+            style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold),
+          ),
           pw.Text(dateLabel, style: const pw.TextStyle(fontSize: 11)),
           pw.SizedBox(height: 4),
           pw.Text(
@@ -51,8 +57,10 @@ class DayBookReportService {
             _row('Total collection', _money(data.totals.collectionTotal)),
             _row('Total expenses', _money(data.totals.expenseTotal)),
             _row('Net for the day', _money(data.totals.net)),
-            _row('Cash movement (cash in - cash out)',
-                _money(data.totals.cashMovement)),
+            _row(
+              'Cash movement (cash in - cash out)',
+              _money(data.totals.cashMovement),
+            ),
           ]),
           pw.SizedBox(height: 10),
           _section('By payment mode', [
@@ -75,7 +83,9 @@ class DayBookReportService {
               ],
               border: pw.TableBorder.all(color: PdfColors.grey300),
               headerStyle: pw.TextStyle(
-                  fontSize: 8.5, fontWeight: pw.FontWeight.bold),
+                fontSize: 8.5,
+                fontWeight: pw.FontWeight.bold,
+              ),
               cellStyle: const pw.TextStyle(fontSize: 8.5),
               cellAlignments: const {
                 0: pw.Alignment.centerLeft,
@@ -86,11 +96,16 @@ class DayBookReportService {
             ),
           ]),
           pw.SizedBox(height: 10),
+          _cashHandoverSection(data),
+          pw.SizedBox(height: 10),
           _section('Operations', [
             _row('Arrivals', '${data.arrivals}'),
             _row('Departures', '${data.departures}'),
             _row('In-house guests', '${data.inHouse}'),
-            _row('Charges posted', '${data.chargesPosted} (${_money(data.chargesAmount)})'),
+            _row(
+              'Charges posted',
+              '${data.chargesPosted} (${_money(data.chargesAmount)})',
+            ),
             _row('Receipts recorded', '${data.receipts.length}'),
             _row('Expenses recorded', '${data.expenseEntries.length}'),
           ]),
@@ -98,10 +113,21 @@ class DayBookReportService {
           _section(
             'Receipts (${data.receipts.length})',
             data.receipts.isEmpty
-                ? [pw.Text('No receipts recorded.', style: const pw.TextStyle(fontSize: 9))]
+                ? [
+                    pw.Text(
+                      'No receipts recorded.',
+                      style: const pw.TextStyle(fontSize: 9),
+                    ),
+                  ]
                 : [
                     pw.TableHelper.fromTextArray(
-                      headers: const ['Time', 'Receipt', 'Guest / room', 'Mode', 'Amount'],
+                      headers: const [
+                        'Time',
+                        'Receipt',
+                        'Guest / room',
+                        'Mode',
+                        'Amount',
+                      ],
                       data: [
                         for (final e in data.receipts.take(60))
                           [
@@ -114,11 +140,11 @@ class DayBookReportService {
                       ],
                       border: pw.TableBorder.all(color: PdfColors.grey300),
                       headerStyle: pw.TextStyle(
-                          fontSize: 8, fontWeight: pw.FontWeight.bold),
+                        fontSize: 8,
+                        fontWeight: pw.FontWeight.bold,
+                      ),
                       cellStyle: const pw.TextStyle(fontSize: 8),
-                      cellAlignments: const {
-                        4: pw.Alignment.centerRight,
-                      },
+                      cellAlignments: const {4: pw.Alignment.centerRight},
                     ),
                     if (data.receipts.length > 60)
                       pw.Padding(
@@ -134,7 +160,12 @@ class DayBookReportService {
           _section(
             'Expenses (${data.expenseEntries.length})',
             data.expenseEntries.isEmpty
-                ? [pw.Text('No expenses recorded.', style: const pw.TextStyle(fontSize: 9))]
+                ? [
+                    pw.Text(
+                      'No expenses recorded.',
+                      style: const pw.TextStyle(fontSize: 9),
+                    ),
+                  ]
                 : [
                     pw.TableHelper.fromTextArray(
                       headers: const ['Time', 'Details', 'Mode', 'Amount'],
@@ -149,11 +180,11 @@ class DayBookReportService {
                       ],
                       border: pw.TableBorder.all(color: PdfColors.grey300),
                       headerStyle: pw.TextStyle(
-                          fontSize: 8, fontWeight: pw.FontWeight.bold),
+                        fontSize: 8,
+                        fontWeight: pw.FontWeight.bold,
+                      ),
                       cellStyle: const pw.TextStyle(fontSize: 8),
-                      cellAlignments: const {
-                        3: pw.Alignment.centerRight,
-                      },
+                      cellAlignments: const {3: pw.Alignment.centerRight},
                     ),
                     if (data.expenseEntries.length > 60)
                       pw.Padding(
@@ -166,20 +197,26 @@ class DayBookReportService {
                   ],
           ),
           pw.SizedBox(height: 24),
-          pw.Row(children: [
-            pw.Expanded(
-              child: pw.Text('Prepared by: ________________________',
-                  style: const pw.TextStyle(fontSize: 9)),
-            ),
-            pw.Expanded(
-              child: pw.Text('Verified by: ________________________',
-                  style: const pw.TextStyle(fontSize: 9)),
-            ),
-          ]),
+          pw.Row(
+            children: [
+              pw.Expanded(
+                child: pw.Text(
+                  'Prepared by: ________________________',
+                  style: const pw.TextStyle(fontSize: 9),
+                ),
+              ),
+              pw.Expanded(
+                child: pw.Text(
+                  'Verified by: ________________________',
+                  style: const pw.TextStyle(fontSize: 9),
+                ),
+              ),
+            ],
+          ),
           pw.SizedBox(height: 12),
           pw.Text(
-            'Computer generated - gphms. Cash movement excludes any opening balance; '
-            'the app does not store a physical till count.',
+            'Computer generated - gphms. Cash handover reflects the saved register entry; '
+            'opening cash should come from the previous day closing count.',
             style: const pw.TextStyle(fontSize: 8),
           ),
         ],
@@ -188,29 +225,58 @@ class DayBookReportService {
     return doc.save();
   }
 
+  static pw.Widget _cashHandoverSection(DayBookData data) {
+    final h = data.cashHandover;
+    final expected =
+        h?.expectedClosing ??
+        data.suggestedOpeningCash + data.totals.cashMovement;
+    return _section('Cash handover (owner)', [
+      _row('Opening cash', _money(h?.openingCash ?? data.suggestedOpeningCash)),
+      _row(
+        'Cash collected',
+        _money(h?.cashCollected ?? data.totals.cashCollected),
+      ),
+      _row('Cash expenses', _money(h?.cashExpenses ?? data.totals.cashSpent)),
+      _row('Expected closing', _money(expected)),
+      if (h != null) ...[
+        _row('Counted closing', _money(h.countedClosing)),
+        _row('Handed to owner', _money(h.handoverAmount)),
+        if (h.note.trim().isNotEmpty) _row('Note', h.note.trim()),
+      ] else
+        _row('Handover status', 'Not saved yet'),
+      _row(
+        'GST applicable',
+        h?.gstApplicable ?? data.gstApplicable ? 'Yes' : 'No',
+      ),
+    ]);
+  }
+
   static String _money(double value) => _inr.format(value);
 
   static pw.Widget _section(String title, List<pw.Widget> children) =>
       pw.Column(
         crossAxisAlignment: pw.CrossAxisAlignment.start,
         children: [
-          pw.Text(title,
-              style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold)),
+          pw.Text(
+            title,
+            style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold),
+          ),
           pw.SizedBox(height: 5),
           ...children,
         ],
       );
 
   static pw.Widget _row(String label, String value) => pw.Padding(
-        padding: const pw.EdgeInsets.symmetric(vertical: 2),
-        child: pw.Row(
-          mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-          children: [
-            pw.Text(label, style: const pw.TextStyle(fontSize: 9)),
-            pw.Text(value,
-                style: pw.TextStyle(
-                    fontSize: 9, fontWeight: pw.FontWeight.bold)),
-          ],
+    padding: const pw.EdgeInsets.symmetric(vertical: 2),
+    child: pw.Row(
+      mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+      children: [
+        pw.Text(label, style: const pw.TextStyle(fontSize: 9)),
+        pw.Text(
+          value,
+          style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold),
         ),
-      );
+      ],
+    ),
+  );
 }
