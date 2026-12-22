@@ -2,12 +2,15 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../config/app_version.dart';
 import '../models/property.dart';
 import '../providers/auth_provider.dart';
 import '../providers/time_format_provider.dart';
+import '../services/update_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/gstin_validator.dart';
 import '../widgets/ui_kit.dart';
+import '../widgets/update_dialog.dart';
 
 /// Admin settings: property + GST details, room setup. Read-only for
 /// receptionists (RLS enforces admin-only writes too).
@@ -315,6 +318,27 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     ),
                   ],
                 ),
+                const SizedBox(height: 22),
+                const SectionHeader(
+                  title: 'About & updates',
+                  subtitle: 'App version and update checks',
+                ),
+                const SizedBox(height: 10),
+                _SettingsGroup(
+                  children: [
+                    _SettingsTile(
+                      icon: Icons.system_update_alt_rounded,
+                      title: 'Check for updates',
+                      subtitle: 'Current version v${AppInfo.version}',
+                      trailing: const Icon(
+                        Icons.refresh_rounded,
+                        color: AppColors.navy,
+                      ),
+                      onTap: () => _checkForUpdates(context, ref),
+                      showDivider: false,
+                    ),
+                  ],
+                ),
                 if (isAdmin) ...[
                   const SizedBox(height: 22),
                   const SectionHeader(
@@ -409,6 +433,32 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           SnackBar(content: Text('Could not update GST setting: $e')),
         );
       }
+    }
+  }
+
+  Future<void> _checkForUpdates(BuildContext context, WidgetRef ref) async {
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.showSnackBar(
+      const SnackBar(
+        content: Text('Checking for updates…'),
+        duration: Duration(seconds: 2),
+      ),
+    );
+    try {
+      final update = await ref.read(updateServiceProvider).checkForUpdate();
+      if (!context.mounted) return;
+      if (update == null) {
+        messenger.showSnackBar(
+          const SnackBar(content: Text('You are on the latest version')),
+        );
+        return;
+      }
+      await showUpdateDialog(context, update);
+    } catch (e) {
+      if (!context.mounted) return;
+      messenger.showSnackBar(
+        SnackBar(content: Text('Update check failed: $e')),
+      );
     }
   }
 

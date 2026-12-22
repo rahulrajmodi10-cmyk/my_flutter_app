@@ -45,10 +45,16 @@
    - When GST is off, folios and invoices use zero tax/rates, the invoice PDF title is `INVOICE`, and it prints `GST: Not applicable`. The guest state-code prompt is skipped for non-GST invoices.
    - New `supabase/12_cash_handover.sql` migration (`property.gst_applicable` + `cash_handover` table, RLS, grants, audit trigger); included in the SQL export as `12_cash_handover.sql` / `all.sql`.
 
+9. **Added in-app auto update (new)**.
+   - On dashboard start (at most once every 6 hours) the app checks GitHub Releases → latest and offers an update dialog with release notes and download progress. Settings → About & updates → Check for updates runs it manually.
+   - Android: downloads the release `.apk` and opens the system package installer (asks for “Install unknown apps” permission when needed; FileProvider configured; `REQUEST_INSTALL_PACKAGES` permission).
+   - Web: reloads the app. Windows/Linux/macOS: opens the release download in the browser.
+   - `AppInfo.version` in `lib/config/app_version.dart` must match `version:` in `pubspec.yaml` (enforced by a test). Publish each future release as a GitHub Release with an `.apk` asset so Android can update.
+
 ## Verification & artifacts
 
-- `dart analyze`: clean.
-- `flutter test`: 34 tests passing (including Day Book reconciliation and PDF report).
+- `flutter analyze`: clean.
+- `flutter test`: 45 tests passing (including Day Book reconciliation, PDF report, cash handover and auto update).
 - **APK (release, arm64-only)**: `Download/gphms-android.apk` / `dist/android/gphms-android.apk` — built with Supabase URL/anon key baked in.
 - **Web (release)**: `Download/gphms-web` / `Download/gphms-web.zip` — rebuilt with the new feature.
 - **Windows (release)**: `Download/gphms-release/gphms-windows.zip` — built on GitHub Actions Windows runner; local Linux host cannot build Windows.

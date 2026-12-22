@@ -2,6 +2,8 @@
     <!-- Required in ALL build types (debug, profile AND release) so the app can
          reach Supabase. Without this a release APK has no network access. -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Allow the in-app updater to hand a downloaded APK to the installer. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
     <application
         android:label="gphms"
         android:name="${applicationName}"
@@ -29,6 +31,16 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <!-- Provides a content:// URI for downloaded update APKs (Android 7+). -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/update_file_paths" />
+        </provider>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

@@ -21,6 +21,7 @@ import 'screens/scan_id_screen.dart';
 import 'screens/settings_screen.dart';
 import 'screens/staff_admin_screen.dart';
 import 'theme/app_theme.dart';
+import 'widgets/auto_update_checker.dart';
 import 'widgets/exit_guard.dart';
 
 class GphmsApp extends ConsumerWidget {
@@ -66,10 +67,14 @@ final routerProvider = Provider<GoRouter>((ref) {
       return null;
     },
     routes: [
-      GoRoute(path: '/login', builder: (c, s) => const ExitGuard(child: LoginScreen())),
+      GoRoute(
+        path: '/login',
+        builder: (c, s) => const ExitGuard(child: LoginScreen()),
+      ),
       GoRoute(
         path: '/dashboard',
-        builder: (c, s) => const ExitGuard(child: DashboardScreen()),
+        builder: (c, s) =>
+            const ExitGuard(child: AutoUpdateChecker(child: DashboardScreen())),
         routes: [
           GoRoute(
             path: 'rooms',
@@ -87,36 +92,64 @@ final routerProvider = Provider<GoRouter>((ref) {
             path: 'staff-admin',
             builder: (c, s) => const ExitGuard(child: StaffAdminScreen()),
           ),
-          GoRoute(path: 'settings', builder: (c, s) => const ExitGuard(child: SettingsScreen())),
-          GoRoute(path: 'guests', builder: (c, s) => const ExitGuard(child: GuestsScreen())),
+          GoRoute(
+            path: 'settings',
+            builder: (c, s) => const ExitGuard(child: SettingsScreen()),
+          ),
+          GoRoute(
+            path: 'guests',
+            builder: (c, s) => const ExitGuard(child: GuestsScreen()),
+          ),
           GoRoute(
             path: 'guests/:id',
-            builder: (c, s) => ExitGuard(child: GuestDetailScreen(guestId: s.pathParameters['id']!)),
+            builder: (c, s) => ExitGuard(
+              child: GuestDetailScreen(guestId: s.pathParameters['id']!),
+            ),
           ),
-          GoRoute(path: 'payments', builder: (c, s) => const ExitGuard(child: PaymentsScreen())),
-          GoRoute(path: 'reports', builder: (c, s) => const ExitGuard(child: ReportsScreen())),
+          GoRoute(
+            path: 'payments',
+            builder: (c, s) => const ExitGuard(child: PaymentsScreen()),
+          ),
+          GoRoute(
+            path: 'reports',
+            builder: (c, s) => const ExitGuard(child: ReportsScreen()),
+          ),
           GoRoute(
             path: 'day-book',
             builder: (c, s) => ExitGuard(
               child: DayBookScreen(
-                initialDate: DateTime.tryParse(s.uri.queryParameters['date'] ?? ''),
+                initialDate: DateTime.tryParse(
+                  s.uri.queryParameters['date'] ?? '',
+                ),
               ),
             ),
           ),
-          GoRoute(path: 'audit-log', builder: (c, s) => const ExitGuard(child: AuditLogScreen())),
-          GoRoute(path: 'expenses', builder: (c, s) => const ExitGuard(child: ExpensesScreen())),
+          GoRoute(
+            path: 'audit-log',
+            builder: (c, s) => const ExitGuard(child: AuditLogScreen()),
+          ),
+          GoRoute(
+            path: 'expenses',
+            builder: (c, s) => const ExitGuard(child: ExpensesScreen()),
+          ),
           GoRoute(
             path: 'bookings/new',
             builder: (c, s) {
               final roomId = s.uri.queryParameters['roomId'];
-              return ExitGuard(child: BookingFormScreen(preselectedRoomId: roomId));
+              return ExitGuard(
+                child: BookingFormScreen(preselectedRoomId: roomId),
+              );
             },
           ),
           GoRoute(
             path: 'folio/:id',
-            builder: (c, s) => ExitGuard(child: FolioScreen(folioId: s.pathParameters['id']!)),
+            builder: (c, s) =>
+                ExitGuard(child: FolioScreen(folioId: s.pathParameters['id']!)),
           ),
-          GoRoute(path: 'scan-id', builder: (c, s) => const ExitGuard(child: ScanIdScreen())),
+          GoRoute(
+            path: 'scan-id',
+            builder: (c, s) => const ExitGuard(child: ScanIdScreen()),
+          ),
         ],
       ),
     ],
