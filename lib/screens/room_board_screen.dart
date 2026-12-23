@@ -19,7 +19,25 @@ class RoomBoardScreen extends ConsumerWidget {
   ) async {
     final db = ref.read(dbProvider);
     final pending = await db.activeBookingForRoom(item.room.id);
+    Map<String, dynamic>? lastCheckout;
+    if (item.room.status == 'cleaning') {
+      try {
+        final recent = await db.recentCheckouts(limit: 30);
+        for (final b in recent) {
+          if (b['room_id'] == item.room.id) {
+            lastCheckout = b;
+            break;
+          }
+        }
+      } catch (_) {
+        // The room sheet must still work if history cannot be fetched.
+      }
+    }
     if (!context.mounted) return;
+    final lastGuest = lastCheckout?['guest'];
+    final lastCheckoutGuestName = lastGuest is Map
+        ? (lastGuest['name'] ?? 'Guest')
+        : 'Guest';
     final isReserved =
         item.room.status == 'available' &&
         pending != null &&
@@ -110,6 +128,19 @@ class RoomBoardScreen extends ConsumerWidget {
                   title: const Text('Open folio / check-out'),
                   onTap: () => Navigator.pop(c, 'folio'),
                 ),
+              if (lastCheckout != null)
+                ListTile(
+                  leading: const Icon(
+                    Icons.undo_rounded,
+                    color: AppColors.warning,
+                  ),
+                  title: const Text('Reopen last check-out'),
+                  subtitle: Text(
+                    '$lastCheckoutGuestName · ${lastCheckout['check_in']} → '
+                    '${lastCheckout['check_out']} · edit folio',
+                  ),
+                  onTap: () => Navigator.pop(c, 'reopen'),
+                ),
               // Never offer housekeeping/maintenance for an occupied room:
               // flipping its status mid-stay would free it for double-booking.
               if (item.room.status != 'occupied') ...[
@@ -158,6 +189,54 @@ class RoomBoardScreen extends ConsumerWidget {
         }
       case 'book':
         context.push('/dashboard/bookings/new?roomId=${item.room.id}');
+      case 'reopen':
+        final last = lastCheckout!;
+        final ok = await showDialog<bool>(
+          context: context,
+          builder: (c) => AlertDialog(
+            title: const Text('Reopen last check-out?'),
+            content: Text(
+              'Reopen $lastCheckoutGuestName in Room ${item.room.number} '
+              '(${last['check_in']} → ${last['check_out']})?\n\n'
+              'The booking goes back to checked-in, the room is marked '
+              'occupied and the folio opens for editing again.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(c, false),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(c, true),
+                child: const Text('Reopen stay'),
+              ),
+            ],
+          ),
+        );
+        if (ok != true) return;
+        try {
+          final folioId = await db.reopenBooking(last['id'] as String);
+          ref.invalidate(activeBookingsProvider);
+          ref.invalidate(activeBookingDetailsProvider);
+          ref.invalidate(recentCheckoutsProvider);
+          ref.invalidate(roomsProvider);
+          ref.invalidate(inHouseCountProvider);
+          if (!context.mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                'Room ${item.room.number} reopened — folio editable again',
+              ),
+            ),
+          );
+          context.push('/dashboard/folio/$folioId');
+        } catch (e) {
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('Could not reopen stay: $e')),
+            );
+          }
+        }
       case 'folio':
         try {
           // The stay in-house NOW (checked-in, earliest first) — never an

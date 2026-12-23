@@ -31,6 +31,14 @@ final activeBookingDetailsProvider =
       return ref.watch(dbProvider).activeBookingsDetailed();
     });
 
+/// Recently checked-out stays (newest first) — lets staff undo an accidental
+/// check-out and reopen the folio for editing.
+final recentCheckoutsProvider =
+    FutureProvider.autoDispose<List<Map<String, dynamic>>>((ref) async {
+      ref.watch(activeBookingsProvider);
+      return ref.watch(dbProvider).recentCheckouts();
+    });
+
 /// Total guests on record — shown on the dashboard.
 final guestCountProvider = FutureProvider<int>((ref) {
   return ref.watch(dbProvider).guestCount();

@@ -58,6 +58,12 @@
    - Booking form conflict message now shows the existing booking’s dates and points to Bookings.
    - Guest matching on submit now uses phone **and** name: a different guest sharing a phone number gets a new guest record instead of renaming the existing guest across old bookings.
 
+11. **Added undo check-out / reopen stay (new)**.
+   - Bookings screen now shows a **Recently checked out** section with each stay’s check-out time and a **Reopen stay** button.
+   - A cleaning room’s sheet on the Room board also offers **Reopen last check-out**.
+   - Reopening restores booking status `checked-in`, marks the room `occupied`, and reopens the folio (`status = open`, `closed_at = null`) so charges/payments can be edited and check-out done again.
+   - Refuses to reopen if another guest is checked in or another active booking overlaps those dates; no database migration is required.
+
 ## Verification & artifacts
 
 - `flutter analyze`: clean.

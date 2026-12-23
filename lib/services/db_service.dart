@@ -294,6 +294,35 @@ class DbService {
     return rows.cast<Map<String, dynamic>>();
   }
 
+  /// Most recent closed check-outs with room + guest details, newest first.
+  /// Backs the Bookings screen's "Recently checked out" section so a mistaken
+  /// check-out can be reopened and its folio edited again.
+  Future<List<Map<String, dynamic>>> recentCheckouts({int limit = 12}) async {
+    final rows = await _client
+        .from('folio')
+        .select(
+          'id, closed_at, '
+          'booking!inner(id, guest_id, room_id, check_in, check_out, adults, '
+          'children, rate, advance, source, status, '
+          'room!inner(number), guest!inner(name, phone))',
+        )
+        .eq('status', 'closed')
+        .order('closed_at', ascending: false)
+        .limit(limit * 3);
+    final out = <Map<String, dynamic>>[];
+    for (final row in rows) {
+      final booking = row['booking'];
+      if (booking is! Map) continue;
+      final b = Map<String, dynamic>.from(booking);
+      if ((b['status'] ?? '').toString() != 'checked-out') continue;
+      b['folio_id'] = row['id'];
+      b['closed_at'] = row['closed_at'];
+      out.add(b);
+      if (out.length >= limit) break;
+    }
+    return out;
+  }
+
   Future<Booking> createBooking(Booking booking) async {
     // The no_overlap_per_room exclusion constraint rejects double bookings.
     final row = await _client
@@ -403,6 +432,109 @@ class DbService {
 
   Future<void> setBookingStatus(String bookingId, String status) =>
       _client.from('booking').update({'status': status}).eq('id', bookingId);
+
+  /// Undo a mistaken check-out: booking -> checked-in, room -> occupied and
+  /// the folio -> open (editable again). Refuses when another active booking
+  /// already occupies the room or overlaps these dates, so the DB exclusion
+  /// constraint can never be bypassed by reopening an old stay.
+  /// Returns the reopened folio id.
+  Future<String> reopenBooking(String bookingId) async {
+    final booking = await _client
+        .from('booking')
+        .select('id, status, room_id, check_in, check_out')
+        .eq('id', bookingId)
+        .single();
+    if (booking['status'] != 'checked-out') {
+      throw Exception('Only a checked-out stay can be reopened');
+    }
+    final roomId = booking['room_id'] as String;
+    final checkIn = DateTime.parse('${booking['check_in']}');
+    final checkOut = DateTime.parse('${booking['check_out']}');
+    final room = await _client
+        .from('room')
+        .select('number, status')
+        .eq('id', roomId)
+        .single();
+    final roomNumber = room['number'] ?? '';
+    final checkedInElsewhere = await _client
+        .from('booking')
+        .select('id')
+        .eq('room_id', roomId)
+        .eq('status', 'checked-in')
+        .neq('id', bookingId)
+        .limit(1);
+    if (checkedInElsewhere.isNotEmpty) {
+      throw Exception(
+        'Room $roomNumber is currently occupied by another guest',
+      );
+    }
+    final conflict = await _client
+        .from('booking')
+        .select('id, check_in, check_out, status')
+        .eq('room_id', roomId)
+        .inFilter('status', ['booked', 'checked-in'])
+        .neq('id', bookingId)
+        .lt('check_in', _dateIso(checkOut))
+        .gt('check_out', _dateIso(checkIn))
+        .order('check_in')
+        .limit(1);
+    if (conflict.isNotEmpty) {
+      final c = conflict.first;
+      throw Exception(
+        'Room $roomNumber already has another booking '
+        '(${c['check_in']} → ${c['check_out']}) for these dates',
+      );
+    }
+    final previousRoomStatus = (room['status'] ?? 'cleaning').toString();
+    final originalFolio = await _client
+        .from('folio')
+        .select('id, status, closed_at')
+        .eq('booking_id', bookingId)
+        .maybeSingle();
+    var bookingChanged = false;
+    try {
+      await _client
+          .from('booking')
+          .update({'status': 'checked-in'})
+          .eq('id', bookingId);
+      bookingChanged = true;
+      await setRoomStatus(roomId, 'occupied');
+      if (originalFolio != null) {
+        final folioId = originalFolio['id'] as String;
+        await _client
+            .from('folio')
+            .update({'status': 'open', 'closed_at': null})
+            .eq('id', folioId);
+        return folioId;
+      }
+      final folio = await openFolio(bookingId);
+      return folio.id;
+    } catch (e) {
+      if (bookingChanged) {
+        try {
+          await _client
+              .from('booking')
+              .update({'status': 'checked-out'})
+              .eq('id', bookingId);
+        } catch (_) {}
+        try {
+          await setRoomStatus(roomId, previousRoomStatus);
+        } catch (_) {}
+        if (originalFolio != null) {
+          try {
+            await _client
+                .from('folio')
+                .update({
+                  'status': originalFolio['status'],
+                  'closed_at': originalFolio['closed_at'],
+                })
+                .eq('id', originalFolio['id'] as String);
+          } catch (_) {}
+        }
+      }
+      rethrow;
+    }
+  }
 
   /// Check-in flow: booking -> checked-in, room -> occupied, folio opened,
   /// and any advance is posted as the first payment (idempotent).

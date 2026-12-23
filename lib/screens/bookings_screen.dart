@@ -9,7 +9,8 @@ import '../theme/app_theme.dart';
 import '../widgets/ui_kit.dart';
 
 /// Active reservations and in-house stays. Upcoming ('booked') rows can be
-/// checked in or cancelled here; checked-in rows open their folio.
+/// checked in or cancelled here; checked-in rows open their folio; recently
+/// checked-out stays can be reopened to undo a mistaken check-out.
 class BookingsScreen extends ConsumerWidget {
   const BookingsScreen({super.key});
 
@@ -26,6 +27,7 @@ class BookingsScreen extends ConsumerWidget {
   void _invalidate(WidgetRef ref) {
     ref.invalidate(activeBookingsProvider);
     ref.invalidate(activeBookingDetailsProvider);
+    ref.invalidate(recentCheckoutsProvider);
     ref.invalidate(roomsProvider);
     ref.invalidate(inHouseCountProvider);
   }
@@ -33,9 +35,12 @@ class BookingsScreen extends ConsumerWidget {
   Future<void> _refresh(WidgetRef ref) async {
     _invalidate(ref);
     try {
-      await ref.read(activeBookingDetailsProvider.future);
+      await Future.wait([
+        ref.read(activeBookingDetailsProvider.future),
+        ref.read(recentCheckoutsProvider.future),
+      ]);
     } catch (_) {
-      // The error state is rendered by the provider watcher.
+      // The error state is rendered by the provider watchers.
     }
   }
 
@@ -154,9 +159,65 @@ class BookingsScreen extends ConsumerWidget {
     }
   }
 
+  Future<void> _reopen(
+    BuildContext context,
+    WidgetRef ref,
+    Map<String, dynamic> booking,
+  ) async {
+    final guest = _map(booking['guest']);
+    final room = _map(booking['room']);
+    final checkIn = _date(booking['check_in']);
+    final checkOut = _date(booking['check_out']);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Reopen check-out?'),
+        content: Text(
+          'Reopen ${guest['name'] ?? 'this guest'} in Room '
+          '${room['number'] ?? '—'} '
+          '(${_fmtDate(checkIn)} → ${_fmtDate(checkOut)})?\n\n'
+          'Use this only if check-out was done by mistake. The booking goes '
+          'back to checked-in, the room is marked occupied and the folio '
+          'opens for editing again.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(c, false),
+            child: const Text('Keep checked out'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(c, true),
+            child: const Text('Reopen stay'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      final folioId = await ref
+          .read(dbProvider)
+          .reopenBooking(booking['id'] as String);
+      _invalidate(ref);
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Stay reopened — Room ${room['number'] ?? '—'} occupied again',
+          ),
+        ),
+      );
+      context.push('/dashboard/folio/$folioId');
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Could not reopen stay: $e')));
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final bookings = ref.watch(activeBookingDetailsProvider);
+    final recent = ref.watch(recentCheckoutsProvider);
     return Scaffold(
       appBar: AppBar(
         title: const Text('Bookings'),
@@ -217,7 +278,7 @@ class BookingsScreen extends ConsumerWidget {
                 const SizedBox(height: 18),
                 if (list.isEmpty)
                   SizedBox(
-                    height: 380,
+                    height: 300,
                     child: AppEmptyState(
                       icon: Icons.event_note_rounded,
                       title: 'No active bookings',
@@ -262,6 +323,48 @@ class BookingsScreen extends ConsumerWidget {
                       ),
                   ],
                 ],
+                recent.when(
+                  data: (checkouts) {
+                    if (checkouts.isEmpty) return const SizedBox.shrink();
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const SizedBox(height: 18),
+                        _SectionTitle(
+                          title: 'Recently checked out',
+                          count: checkouts.length,
+                          color: AppColors.navy,
+                        ),
+                        const SizedBox(height: 4),
+                        const Text(
+                          'Mistaken check-out? Reopen a stay to mark the room '
+                          'occupied and edit its folio again.',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: AppColors.textMuted,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        for (final booking in checkouts)
+                          _BookingCard(
+                            booking: booking,
+                            onReopen: () => _reopen(context, ref, booking),
+                          ),
+                      ],
+                    );
+                  },
+                  loading: () => const SizedBox.shrink(),
+                  error: (e, _) => Padding(
+                    padding: const EdgeInsets.only(top: 18),
+                    child: Text(
+                      'Could not load recent check-outs: $e',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                  ),
+                ),
               ],
             ),
           );
@@ -388,12 +491,14 @@ class _BookingCard extends StatelessWidget {
   final VoidCallback? onCheckIn;
   final VoidCallback? onCancel;
   final VoidCallback? onOpenFolio;
+  final VoidCallback? onReopen;
 
   const _BookingCard({
     required this.booking,
     this.onCheckIn,
     this.onCancel,
     this.onOpenFolio,
+    this.onReopen,
   });
 
   Map<String, dynamic> get _guest => booking['guest'] is Map
@@ -425,7 +530,10 @@ class _BookingCard extends StatelessWidget {
     final room = _room;
     final status = (booking['status'] ?? '').toString();
     final isBooked = status == 'booked';
-    final tone = isBooked ? AppColors.warning : AppColors.info;
+    final isCheckedOut = status == 'checked-out';
+    final tone = isBooked
+        ? AppColors.warning
+        : (isCheckedOut ? const Color(0xFF64748B) : AppColors.info);
     final checkIn = _parse(booking['check_in']);
     final checkOut = _parse(booking['check_out']);
     final adults = booking['adults'] ?? 0;
@@ -515,6 +623,17 @@ class _BookingCard extends StatelessWidget {
             ' · ₹${rate.toStringAsFixed(0)}/night',
             style: const TextStyle(fontSize: 11.5, color: AppColors.textMuted),
           ),
+          if (isCheckedOut && booking['closed_at'] != null) ...[
+            const SizedBox(height: 4),
+            Text(
+              'Checked out ${DateFormat('d MMM yyyy, h:mm a').format(_parse(booking['closed_at'])!.toLocal())}',
+              style: const TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+                color: AppColors.textMuted,
+              ),
+            ),
+          ],
           if (isBooked) ...[
             const SizedBox(height: 12),
             Wrap(
@@ -556,6 +675,18 @@ class _BookingCard extends StatelessWidget {
               ),
               icon: const Icon(Icons.receipt_long_rounded, size: 17),
               label: const Text('Open folio'),
+            ),
+          ] else if (onReopen != null) ...[
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              onPressed: onReopen,
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.navy,
+                minimumSize: const Size(0, 38),
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+              ),
+              icon: const Icon(Icons.undo_rounded, size: 17),
+              label: const Text('Reopen stay'),
             ),
           ],
         ],
