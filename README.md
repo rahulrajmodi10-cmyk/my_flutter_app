@@ -23,6 +23,7 @@ hotel, backed by **Supabase** for realtime multi-device entry.
 - **Expenses** (new): hotel-side spend by category with Cash/UPI/Card/Bank/Other payment-mode totals and filters
 - **Day Book**: auto-reconciled daily closing report with collections and expenses by payment mode, cash movement, receipt/expense lines and a shareable PDF. Open it from Dashboard → Day book or Reports → book icon.
 - **Cash handover to owner & GST switch**: each day records opening cash, counted closing cash, the amount handed to the owner and a note (previous closing is suggested as the next opening); the Day Book PDF includes the handover section. Admins can switch GST on/off (Day Book card or Settings) — when off, invoices are non-GST (zero tax, title `INVOICE`, “GST: Not applicable”).
+- **Bookings**: Dedicated list of upcoming reservations and in-house guests (from Dashboard → Bookings or the Room board app bar). Upcoming bookings can be checked in or cancelled; checked-in guests open their folio. Rooms with upcoming reservations show a **Reserved** badge on the room board, and duplicate-room errors include the existing booking dates.
 - **Auto update**: checks the latest GitHub Release on startup (at most every 6 hours) and from Settings → About & updates. Android downloads the release APK and opens the system installer; web reloads the app; Windows/desktop opens the release download. Prompts can be postponed per version.
 - Exit confirmation dialog, remember-me email on the login screen
 

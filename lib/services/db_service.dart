@@ -262,6 +262,21 @@ class DbService {
             .toList(),
   );
 
+  /// Active bookings joined with room number and guest name/phone for the
+  /// Bookings screen (upcoming reservations + in-house guests).
+  Future<List<Map<String, dynamic>>> activeBookingsDetailed() async {
+    final rows = await _client
+        .from('booking')
+        .select(
+          'id, guest_id, room_id, check_in, check_out, adults, children, '
+          'rate, advance, source, status, '
+          'room!inner(number), guest!inner(name, phone)',
+        )
+        .inFilter('status', ['booked', 'checked-in'])
+        .order('check_in');
+    return rows.cast<Map<String, dynamic>>();
+  }
+
   Future<Booking> createBooking(Booking booking) async {
     // The no_overlap_per_room exclusion constraint rejects double bookings.
     final row = await _client
@@ -415,20 +430,30 @@ class DbService {
     return row;
   }
 
-  /// True when the room already has an active booking overlapping [from, to).
-  /// The DB exclusion constraint is the final guard; this gives a clear
-  /// message before submit instead of a raw constraint error afterwards.
-  Future<bool> roomBookedFor(String roomId, DateTime from, DateTime to) async {
+  /// Returns the active booking overlapping [from, to), if any — used both
+  /// for the pre-check and to tell the user which dates are already taken.
+  Future<Map<String, dynamic>?> roomBookingConflict(
+    String roomId,
+    DateTime from,
+    DateTime to,
+  ) async {
     final rows = await _client
         .from('booking')
-        .select('id')
+        .select('id, check_in, check_out, status')
         .eq('room_id', roomId)
         .inFilter('status', ['booked', 'checked-in'])
         .lt('check_in', _dateIso(to))
         .gt('check_out', _dateIso(from))
+        .order('check_in')
         .limit(1);
-    return rows.isNotEmpty;
+    return rows.isEmpty ? null : Map<String, dynamic>.from(rows.first);
   }
+
+  /// True when the room already has an active booking overlapping [from, to).
+  /// The DB exclusion constraint is the final guard; this gives a clear
+  /// message before submit instead of a raw constraint error afterwards.
+  Future<bool> roomBookedFor(String roomId, DateTime from, DateTime to) async =>
+      await roomBookingConflict(roomId, from, to) != null;
 
   static String _dateIso(DateTime d) =>
       '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';

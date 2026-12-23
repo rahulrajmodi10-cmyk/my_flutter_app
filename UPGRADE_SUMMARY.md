@@ -51,6 +51,12 @@
    - Web: reloads the app. Windows/Linux/macOS: opens the release download in the browser.
    - `AppInfo.version` in `lib/config/app_version.dart` must match `version:` in `pubspec.yaml` (enforced by a test). Publish each future release as a GitHub Release with an `.apk` asset so Android can update.
 
+10. **Added Bookings screen + reserved room indicators (new)**.
+   - Dashboard → Quick actions → **Bookings** and Room board app bar → Bookings list all upcoming reservations (`booked`) and checked-in guests with guest name, phone, room, dates, nights and source.
+   - Upcoming bookings can be checked in (opens folio) or cancelled (frees the dates); in-house guests can open their folio.
+   - Room board now shows **Reserved** on available rooms with an upcoming booking, and the room sheet shows "Check in now" with the reserved dates.
+   - Booking form conflict message now shows the existing booking’s dates and points to Bookings.
+
 ## Verification & artifacts
 
 - `flutter analyze`: clean.

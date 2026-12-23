@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'providers/auth_provider.dart';
 import 'screens/audit_log_screen.dart';
 import 'screens/booking_form_screen.dart';
+import 'screens/bookings_screen.dart';
 import 'screens/dashboard_screen.dart';
 import 'screens/day_book_screen.dart';
 import 'screens/extras_admin_screen.dart';
@@ -133,13 +134,19 @@ final routerProvider = Provider<GoRouter>((ref) {
             builder: (c, s) => const ExitGuard(child: ExpensesScreen()),
           ),
           GoRoute(
-            path: 'bookings/new',
-            builder: (c, s) {
-              final roomId = s.uri.queryParameters['roomId'];
-              return ExitGuard(
-                child: BookingFormScreen(preselectedRoomId: roomId),
-              );
-            },
+            path: 'bookings',
+            builder: (c, s) => const ExitGuard(child: BookingsScreen()),
+            routes: [
+              GoRoute(
+                path: 'new',
+                builder: (c, s) {
+                  final roomId = s.uri.queryParameters['roomId'];
+                  return ExitGuard(
+                    child: BookingFormScreen(preselectedRoomId: roomId),
+                  );
+                },
+              ),
+            ],
           ),
           GoRoute(
             path: 'folio/:id',

@@ -92,19 +92,24 @@ class DashboardScreen extends ConsumerWidget {
             const SizedBox(height: 12),
             board.when(
               data: (rooms) {
-                final occupied =
-                    rooms.where((r) => r.room.status == 'occupied').length;
-                final available =
-                    rooms.where((r) => r.room.status == 'available').length;
-                final cleaning =
-                    rooms.where((r) => r.room.status == 'cleaning').length;
+                final occupied = rooms
+                    .where((r) => r.room.status == 'occupied')
+                    .length;
+                final available = rooms
+                    .where((r) => r.room.status == 'available')
+                    .length;
+                final cleaning = rooms
+                    .where((r) => r.room.status == 'cleaning')
+                    .length;
                 final today = DateTime.now();
                 final todaysIn = bookings.when(
                   data: (list) => list
-                      .where((b) =>
-                          b.checkIn.year == today.year &&
-                          b.checkIn.month == today.month &&
-                          b.checkIn.day == today.day)
+                      .where(
+                        (b) =>
+                            b.checkIn.year == today.year &&
+                            b.checkIn.month == today.month &&
+                            b.checkIn.day == today.day,
+                      )
                       .length
                       .toString(),
                   loading: () => '…',
@@ -168,7 +173,7 @@ class DashboardScreen extends ConsumerWidget {
                             value: todaysIn,
                             icon: Icons.flight_land_rounded,
                             accent: AppColors.gold,
-                            onTap: () => context.push('/dashboard/bookings/new'),
+                            onTap: () => context.push('/dashboard/bookings'),
                           ),
                           _DashboardStat(
                             label: 'Guests',
@@ -209,6 +214,7 @@ class DashboardScreen extends ConsumerWidget {
             _QuickActions(
               isAdmin: staffData?.isAdmin ?? false,
               onNewBooking: () => context.push('/dashboard/bookings/new'),
+              onBookings: () => context.push('/dashboard/bookings'),
               onRooms: () => context.push('/dashboard/rooms'),
               onGuests: () => context.push('/dashboard/guests'),
               onPayments: () => context.push('/dashboard/payments'),
@@ -405,6 +411,7 @@ class _DashboardStat extends StatelessWidget {
 class _QuickActions extends StatelessWidget {
   final bool isAdmin;
   final VoidCallback onNewBooking;
+  final VoidCallback onBookings;
   final VoidCallback onRooms;
   final VoidCallback onGuests;
   final VoidCallback onPayments;
@@ -416,6 +423,7 @@ class _QuickActions extends StatelessWidget {
   const _QuickActions({
     required this.isAdmin,
     required this.onNewBooking,
+    required this.onBookings,
     required this.onRooms,
     required this.onGuests,
     required this.onPayments,
@@ -433,6 +441,12 @@ class _QuickActions extends StatelessWidget {
         icon: Icons.add_box_outlined,
         color: AppColors.gold,
         onTap: onNewBooking,
+      ),
+      _QuickAction(
+        label: 'Bookings',
+        icon: Icons.event_note_rounded,
+        color: AppColors.warning,
+        onTap: onBookings,
       ),
       _QuickAction(
         label: 'Room board',

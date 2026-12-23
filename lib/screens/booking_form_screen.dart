@@ -45,6 +45,7 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
   String? _idType;
   String? _idImagePath;
   XFile? _photoFile;
+
   /// Set once the rate has been auto-filled, so we never overwrite a rate the
   /// user typed by hand.
   bool _rateAutoFilled = false;
@@ -60,16 +61,42 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
 
   // Indian state codes (GST) for the guest-state dropdown.
   static const _states = {
-    '01': 'Jammu & Kashmir', '02': 'Himachal Pradesh', '03': 'Punjab',
-    '04': 'Chandigarh', '05': 'Uttarakhand', '06': 'Haryana', '07': 'Delhi',
-    '08': 'Rajasthan', '09': 'Uttar Pradesh', '10': 'Bihar', '11': 'Sikkim',
-    '12': 'Arunachal Pradesh', '13': 'Nagaland', '14': 'Manipur', '15': 'Mizoram',
-    '16': 'Tripura', '17': 'Meghalaya', '18': 'Assam', '19': 'West Bengal',
-    '20': 'Jharkhand', '21': 'Odisha', '22': 'Chhattisgarh', '23': 'Madhya Pradesh',
-    '24': 'Gujarat', '26': 'Dadra & Nagar Haveli', '27': 'Maharashtra',
-    '28': 'Andhra Pradesh (old)', '29': 'Karnataka', '30': 'Goa',
-    '31': 'Lakshadweep', '32': 'Kerala', '33': 'Tamil Nadu', '34': 'Puducherry',
-    '35': 'Andaman & Nicobar', '36': 'Telangana', '37': 'Andhra Pradesh',
+    '01': 'Jammu & Kashmir',
+    '02': 'Himachal Pradesh',
+    '03': 'Punjab',
+    '04': 'Chandigarh',
+    '05': 'Uttarakhand',
+    '06': 'Haryana',
+    '07': 'Delhi',
+    '08': 'Rajasthan',
+    '09': 'Uttar Pradesh',
+    '10': 'Bihar',
+    '11': 'Sikkim',
+    '12': 'Arunachal Pradesh',
+    '13': 'Nagaland',
+    '14': 'Manipur',
+    '15': 'Mizoram',
+    '16': 'Tripura',
+    '17': 'Meghalaya',
+    '18': 'Assam',
+    '19': 'West Bengal',
+    '20': 'Jharkhand',
+    '21': 'Odisha',
+    '22': 'Chhattisgarh',
+    '23': 'Madhya Pradesh',
+    '24': 'Gujarat',
+    '26': 'Dadra & Nagar Haveli',
+    '27': 'Maharashtra',
+    '28': 'Andhra Pradesh (old)',
+    '29': 'Karnataka',
+    '30': 'Goa',
+    '31': 'Lakshadweep',
+    '32': 'Kerala',
+    '33': 'Tamil Nadu',
+    '34': 'Puducherry',
+    '35': 'Andaman & Nicobar',
+    '36': 'Telangana',
+    '37': 'Andhra Pradesh',
   };
 
   @override
@@ -77,7 +104,8 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
     super.initState();
     _roomId = widget.preselectedRoomId;
     final now = DateTime.now();
-    _checkInNow = _checkIn.year == now.year &&
+    _checkInNow =
+        _checkIn.year == now.year &&
         _checkIn.month == now.month &&
         _checkIn.day == now.day;
   }
@@ -130,7 +158,11 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
       }
     });
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('${parsed.type.toUpperCase()} applied — number stored masked')),
+      SnackBar(
+        content: Text(
+          '${parsed.type.toUpperCase()} applied — number stored masked',
+        ),
+      ),
     );
   }
 
@@ -140,7 +172,9 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
       final picker = ImagePicker();
       // The camera is only available on mobile; on web / desktop the picker
       // falls back to the file / gallery picker.
-      final source = (kIsWeb || defaultTargetPlatform == TargetPlatform.windows ||
+      final source =
+          (kIsWeb ||
+              defaultTargetPlatform == TargetPlatform.windows ||
               defaultTargetPlatform == TargetPlatform.linux ||
               defaultTargetPlatform == TargetPlatform.macOS)
           ? ImageSource.gallery
@@ -153,14 +187,13 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
       if (img == null) return;
       if (!mounted) return;
       setState(() => _photoFile = img);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Guest photo attached')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Guest photo attached')));
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not capture photo: $e')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Could not capture photo: $e')));
       }
     }
   }
@@ -204,7 +237,9 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
         _idNumberMasked.text = g.idNumberMasked ?? '';
       });
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Existing guest found — details prefilled')),
+        const SnackBar(
+          content: Text('Existing guest found — details prefilled'),
+        ),
       );
     } on Exception catch (e) {
       if (!mounted) return;
@@ -241,11 +276,24 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
       final phone = _normalizePhone(_phone.text);
 
       // Friendly pre-check; the DB exclusion constraint still guards races.
-      if (await db.roomBookedFor(_roomId!, _checkIn, _checkOut)) {
+      final conflict = await db.roomBookingConflict(
+        _roomId!,
+        _checkIn,
+        _checkOut,
+      );
+      if (conflict != null) {
+        final from = DateTime.tryParse('${conflict['check_in'] ?? ''}');
+        final to = DateTime.tryParse('${conflict['check_out'] ?? ''}');
+        final range = from != null && to != null
+            ? ' (${DateFormat('d MMM').format(from)} – ${DateFormat('d MMM').format(to)})'
+            : '';
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-                content: Text('That room is already booked for these dates')),
+            SnackBar(
+              content: Text(
+                'Room already booked$range. Open Bookings to view or cancel it.',
+              ),
+            ),
           );
         }
         return;
@@ -253,8 +301,9 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
 
       // Resolve the guest from the CURRENT phone (never a stale Find result;
       // re-lookup here also prevents duplicates after a failed first submit).
-      Guest? guest =
-          (_foundGuest != null && _foundGuest!.phone == phone) ? _foundGuest : null;
+      Guest? guest = (_foundGuest != null && _foundGuest!.phone == phone)
+          ? _foundGuest
+          : null;
       if (guest == null) {
         try {
           guest = await db.findGuestByPhone(phone);
@@ -285,20 +334,25 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
 
       final bool isNewGuest;
       if (guest == null) {
-        guest = await db.createGuest(Guest(
-          id: '',
-          name: _name.text.trim(),
-          phone: phone,
-          email: _email.text.trim().isEmpty ? null : _email.text.trim(),
-          stateCode: _guestState,
-          gstin: _gstin.text.trim().isEmpty ? null : _gstin.text.trim().toUpperCase(),
-          idType: _idType,
-          idNumberMasked:
-              _idNumberMasked.text.trim().isEmpty ? null : _idNumberMasked.text.trim(),
-          idImageUrl: idImageUrl,
-          photoUrl: photoUrl,
-          consentAt: DateTime.now(),
-        ));
+        guest = await db.createGuest(
+          Guest(
+            id: '',
+            name: _name.text.trim(),
+            phone: phone,
+            email: _email.text.trim().isEmpty ? null : _email.text.trim(),
+            stateCode: _guestState,
+            gstin: _gstin.text.trim().isEmpty
+                ? null
+                : _gstin.text.trim().toUpperCase(),
+            idType: _idType,
+            idNumberMasked: _idNumberMasked.text.trim().isEmpty
+                ? null
+                : _idNumberMasked.text.trim(),
+            idImageUrl: idImageUrl,
+            photoUrl: photoUrl,
+            consentAt: DateTime.now(),
+          ),
+        );
         isNewGuest = true;
       } else {
         isNewGuest = false;
@@ -306,24 +360,28 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
           guest.id,
           name: _name.text.trim(),
           email: _email.text.trim().isEmpty ? null : _email.text.trim(),
-          gstin: _gstin.text.trim().isEmpty ? null : _gstin.text.trim().toUpperCase(),
+          gstin: _gstin.text.trim().isEmpty
+              ? null
+              : _gstin.text.trim().toUpperCase(),
           stateCode: _guestState,
         );
       }
 
-      final booking = await db.createBooking(Booking(
-        id: '',
-        guestId: guest.id,
-        roomId: _roomId!,
-        checkIn: _checkIn,
-        checkOut: _checkOut,
-        adults: int.tryParse(_adults.text.trim()) ?? 1,
-        children: int.tryParse(_children.text.trim()) ?? 0,
-        rate: double.tryParse(_rate.text) ?? 0,
-        advance: double.tryParse(_advance.text.trim()) ?? 0,
-        source: _source,
-        status: 'booked',
-      ));
+      final booking = await db.createBooking(
+        Booking(
+          id: '',
+          guestId: guest.id,
+          roomId: _roomId!,
+          checkIn: _checkIn,
+          checkOut: _checkOut,
+          adults: int.tryParse(_adults.text.trim()) ?? 1,
+          children: int.tryParse(_children.text.trim()) ?? 0,
+          rate: double.tryParse(_rate.text) ?? 0,
+          advance: double.tryParse(_advance.text.trim()) ?? 0,
+          source: _source,
+          status: 'booked',
+        ),
+      );
       if (_checkInNow) {
         // Opens the folio (+posts any advance) and marks the room occupied.
         await db.checkInBooking(booking.id);
@@ -342,9 +400,8 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Booking failed: $e')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Booking failed: $e')));
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -378,13 +435,17 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
                         prefixIcon: Icon(Icons.meeting_room_outlined),
                       ),
                       items: rooms
-                          .where((r) =>
-                              r.room.isAvailable || r.room.id == _roomId)
-                          .map((r) => DropdownMenuItem(
-                                value: r.room.id,
-                                child: Text(
-                                    '${r.room.number} — ${r.category.name} (₹${r.price.toStringAsFixed(0)})'),
-                              ))
+                          .where(
+                            (r) => r.room.isAvailable || r.room.id == _roomId,
+                          )
+                          .map(
+                            (r) => DropdownMenuItem(
+                              value: r.room.id,
+                              child: Text(
+                                '${r.room.number} — ${r.category.name} (₹${r.price.toStringAsFixed(0)})',
+                              ),
+                            ),
+                          )
                           .toList(),
                       onChanged: (v) {
                         setState(() {
@@ -401,8 +462,10 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
                     padding: EdgeInsets.symmetric(vertical: 12),
                     child: LinearProgressIndicator(),
                   ),
-                  error: (e, _) =>
-                      Text('Error: $e', style: const TextStyle(color: AppColors.danger)),
+                  error: (e, _) => Text(
+                    'Error: $e',
+                    style: const TextStyle(color: AppColors.danger),
+                  ),
                 ),
                 const SizedBox(height: 12),
                 Row(
@@ -433,12 +496,15 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
                     labelText: 'Booking source',
                     prefixIcon: Icon(Icons.travel_explore_rounded),
                   ),
-                  items: const ['walk-in', 'phone', 'whatsapp', 'ota', 'website']
-                      .map((s) => DropdownMenuItem(
-                            value: s,
-                            child: Text(s[0].toUpperCase() + s.substring(1)),
-                          ))
-                      .toList(),
+                  items:
+                      const ['walk-in', 'phone', 'whatsapp', 'ota', 'website']
+                          .map(
+                            (s) => DropdownMenuItem(
+                              value: s,
+                              child: Text(s[0].toUpperCase() + s.substring(1)),
+                            ),
+                          )
+                          .toList(),
                   onChanged: (v) => setState(() => _source = v!),
                 ),
               ],
@@ -498,7 +564,9 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
                   const SizedBox(height: 8),
                   Container(
                     padding: const EdgeInsets.symmetric(
-                        horizontal: 12, vertical: 8),
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
                     decoration: BoxDecoration(
                       color: AppColors.success.withValues(alpha: 0.08),
                       borderRadius: BorderRadius.circular(10),
@@ -508,8 +576,11 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
                     ),
                     child: Row(
                       children: [
-                        const Icon(Icons.verified_user_outlined,
-                            size: 16, color: AppColors.success),
+                        const Icon(
+                          Icons.verified_user_outlined,
+                          size: 16,
+                          color: AppColors.success,
+                        ),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
@@ -562,8 +633,12 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
                     prefixIcon: Icon(Icons.map_outlined),
                   ),
                   items: _states.entries
-                      .map((e) => DropdownMenuItem(
-                          value: e.key, child: Text('${e.key} — ${e.value}')))
+                      .map(
+                        (e) => DropdownMenuItem(
+                          value: e.key,
+                          child: Text('${e.key} — ${e.value}'),
+                        ),
+                      )
                       .toList(),
                   onChanged: (v) => setState(() => _guestState = v),
                 ),
@@ -600,8 +675,12 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
                           prefixIcon: Icon(Icons.credit_card_outlined),
                         ),
                         items: _idTypes.entries
-                            .map((e) => DropdownMenuItem(
-                                value: e.key, child: Text(e.value)))
+                            .map(
+                              (e) => DropdownMenuItem(
+                                value: e.key,
+                                child: Text(e.value),
+                              ),
+                            )
                             .toList(),
                         onChanged: (v) => setState(() => _idType = v),
                       ),
@@ -623,12 +702,16 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
                 const SizedBox(height: 12),
                 OutlinedButton.icon(
                   onPressed: _capturePhoto,
-                  icon: Icon(_photoFile == null
-                      ? Icons.photo_camera_outlined
-                      : Icons.check_circle_outline_rounded),
-                  label: Text(_photoFile == null
-                      ? 'Capture guest photo'
-                      : 'Photo captured ✓'),
+                  icon: Icon(
+                    _photoFile == null
+                        ? Icons.photo_camera_outlined
+                        : Icons.check_circle_outline_rounded,
+                  ),
+                  label: Text(
+                    _photoFile == null
+                        ? 'Capture guest photo'
+                        : 'Photo captured ✓',
+                  ),
                 ),
               ],
             ),
@@ -656,8 +739,9 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
                     Expanded(
                       child: TextFormField(
                         controller: _children,
-                        decoration:
-                            const InputDecoration(labelText: 'Children'),
+                        decoration: const InputDecoration(
+                          labelText: 'Children',
+                        ),
                         keyboardType: TextInputType.number,
                         validator: (v) {
                           final n = int.tryParse((v ?? '').trim());
@@ -726,7 +810,8 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
                         style: TextStyle(fontWeight: FontWeight.w700),
                       ),
                       subtitle: const Text(
-                          'Opens the folio, posts any advance, marks the room occupied'),
+                        'Opens the folio, posts any advance, marks the room occupied',
+                      ),
                       controlAffinity: ListTileControlAffinity.leading,
                       contentPadding: const EdgeInsets.symmetric(horizontal: 8),
                     ),
@@ -739,7 +824,8 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
                         style: TextStyle(fontWeight: FontWeight.w700),
                       ),
                       subtitle: const Text(
-                          'Guest agrees to ID details being stored (masked) for check-in compliance'),
+                        'Guest agrees to ID details being stored (masked) for check-in compliance',
+                      ),
                       controlAffinity: ListTileControlAffinity.leading,
                       contentPadding: const EdgeInsets.symmetric(horizontal: 8),
                     ),
@@ -871,8 +957,11 @@ class _DateField extends StatelessWidget {
                 ],
               ),
             ),
-            const Icon(Icons.expand_more_rounded,
-                size: 18, color: AppColors.textMuted),
+            const Icon(
+              Icons.expand_more_rounded,
+              size: 18,
+              color: AppColors.textMuted,
+            ),
           ],
         ),
       ),

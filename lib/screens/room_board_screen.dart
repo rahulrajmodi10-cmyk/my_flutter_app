@@ -13,10 +13,17 @@ class RoomBoardScreen extends ConsumerWidget {
   const RoomBoardScreen({super.key});
 
   Future<void> _onRoomTap(
-      BuildContext context, WidgetRef ref, RoomWithCategory item) async {
+    BuildContext context,
+    WidgetRef ref,
+    RoomWithCategory item,
+  ) async {
     final db = ref.read(dbProvider);
     final pending = await db.activeBookingForRoom(item.room.id);
     if (!context.mounted) return;
+    final isReserved =
+        item.room.status == 'available' &&
+        pending != null &&
+        pending['status'] == 'booked';
     final action = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
@@ -59,9 +66,15 @@ class RoomBoardScreen extends ConsumerWidget {
                       ),
                     ),
                     StatusPill(
-                      label: statusLabel(item.room.status),
-                      color: statusColor(item.room.status),
-                      icon: statusIcon(item.room.status),
+                      label: isReserved
+                          ? 'Reserved'
+                          : statusLabel(item.room.status),
+                      color: isReserved
+                          ? statusColor('reserved')
+                          : statusColor(item.room.status),
+                      icon: isReserved
+                          ? statusIcon('reserved')
+                          : statusIcon(item.room.status),
                     ),
                   ],
                 ),
@@ -69,22 +82,31 @@ class RoomBoardScreen extends ConsumerWidget {
               const Divider(height: 8),
               if (pending != null && pending['status'] == 'booked')
                 ListTile(
-                  leading: const Icon(Icons.login_rounded,
-                      color: AppColors.success),
+                  leading: const Icon(
+                    Icons.login_rounded,
+                    color: AppColors.success,
+                  ),
                   title: const Text('Check in now'),
+                  subtitle: Text(
+                    '${pending['check_in']} → ${pending['check_out']} · opens folio',
+                  ),
                   onTap: () => Navigator.pop(c, 'checkin'),
                 ),
               if (item.room.isAvailable)
                 ListTile(
-                  leading: const Icon(Icons.add_box_outlined,
-                      color: AppColors.navy),
+                  leading: const Icon(
+                    Icons.add_box_outlined,
+                    color: AppColors.navy,
+                  ),
                   title: const Text('New booking'),
                   onTap: () => Navigator.pop(c, 'book'),
                 ),
               if (item.room.status == 'occupied')
                 ListTile(
-                  leading: const Icon(Icons.receipt_long_outlined,
-                      color: AppColors.navy),
+                  leading: const Icon(
+                    Icons.receipt_long_outlined,
+                    color: AppColors.navy,
+                  ),
                   title: const Text('Open folio / check-out'),
                   onTap: () => Navigator.pop(c, 'folio'),
                 ),
@@ -92,14 +114,18 @@ class RoomBoardScreen extends ConsumerWidget {
               // flipping its status mid-stay would free it for double-booking.
               if (item.room.status != 'occupied') ...[
                 ListTile(
-                  leading: const Icon(Icons.cleaning_services_outlined,
-                      color: AppColors.cleaning),
+                  leading: const Icon(
+                    Icons.cleaning_services_outlined,
+                    color: AppColors.cleaning,
+                  ),
                   title: const Text('Mark for cleaning'),
                   onTap: () => Navigator.pop(c, 'cleaning'),
                 ),
                 ListTile(
-                  leading: const Icon(Icons.build_outlined,
-                      color: Color(0xFF6B7280)),
+                  leading: const Icon(
+                    Icons.build_outlined,
+                    color: Color(0xFF6B7280),
+                  ),
                   title: const Text('Mark maintenance'),
                   onTap: () => Navigator.pop(c, 'maintenance'),
                 ),
@@ -107,8 +133,10 @@ class RoomBoardScreen extends ConsumerWidget {
               if (item.room.status == 'cleaning' ||
                   item.room.status == 'maintenance')
                 ListTile(
-                  leading: const Icon(Icons.check_circle_outline_rounded,
-                      color: AppColors.success),
+                  leading: const Icon(
+                    Icons.check_circle_outline_rounded,
+                    color: AppColors.success,
+                  ),
                   title: const Text('Mark available'),
                   onTap: () => Navigator.pop(c, 'available'),
                 ),
@@ -124,9 +152,8 @@ class RoomBoardScreen extends ConsumerWidget {
           await db.checkInBooking(pending!['id'] as String);
         } catch (e) {
           if (context.mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text('Check-in failed: $e')),
-            );
+            ScaffoldMessenger.of(context)
+                .showSnackBar(SnackBar(content: Text('Check-in failed: $e')));
           }
         }
       case 'book':
@@ -146,8 +173,10 @@ class RoomBoardScreen extends ConsumerWidget {
             if (context.mounted) {
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
-                    content: Text(
-                        'No checked-in guest for room ${item.room.number}')),
+                  content: Text(
+                    'No checked-in guest for room ${item.room.number}',
+                  ),
+                ),
               );
             }
             return;
@@ -161,9 +190,9 @@ class RoomBoardScreen extends ConsumerWidget {
           }
         } catch (e) {
           if (context.mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text('Could not open folio: $e')),
-            );
+            ScaffoldMessenger.of(
+              context,
+            ).showSnackBar(SnackBar(content: Text('Could not open folio: $e')));
           }
         }
       default:
@@ -172,7 +201,8 @@ class RoomBoardScreen extends ConsumerWidget {
           if (context.mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(
-                  content: Text('Cannot change the status of an occupied room')),
+                content: Text('Cannot change the status of an occupied room'),
+              ),
             );
           }
           return;
@@ -192,10 +222,21 @@ class RoomBoardScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final board = ref.watch(roomBoardProvider);
+    final activeBookings =
+        ref.watch(activeBookingsProvider).asData?.value ?? const [];
+    final reservedRoomIds = <String>{
+      for (final b in activeBookings)
+        if (b.status == 'booked') b.roomId,
+    };
     return Scaffold(
       appBar: AppBar(
         title: const Text('Room board'),
         actions: [
+          IconButton(
+            tooltip: 'Bookings',
+            onPressed: () => context.push('/dashboard/bookings'),
+            icon: const Icon(Icons.event_note_rounded),
+          ),
           IconButton(
             tooltip: 'New booking',
             onPressed: () => context.push('/dashboard/bookings/new'),
@@ -216,12 +257,15 @@ class RoomBoardScreen extends ConsumerWidget {
             (byFloor[r.room.floor] ??= []).add(r);
           }
           final floors = byFloor.keys.toList()..sort();
-          final occupied =
-              rooms.where((r) => r.room.status == 'occupied').length;
-          final available =
-              rooms.where((r) => r.room.status == 'available').length;
-          final cleaning =
-              rooms.where((r) => r.room.status == 'cleaning').length;
+          final occupied = rooms
+              .where((r) => r.room.status == 'occupied')
+              .length;
+          final available = rooms
+              .where((r) => r.room.status == 'available')
+              .length;
+          final cleaning = rooms
+              .where((r) => r.room.status == 'cleaning')
+              .length;
           return RefreshIndicator(
             onRefresh: () async => ref.invalidate(roomBoardProvider),
             child: CustomScrollView(
@@ -274,13 +318,25 @@ class RoomBoardScreen extends ConsumerWidget {
                           children: [
                             for (final s in const [
                               'available',
+                              'reserved',
                               'occupied',
                               'cleaning',
-                              'maintenance'
+                              'maintenance',
                             ])
                               _LegendChip(s),
                           ],
                         ),
+                        if (reservedRoomIds.isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          Text(
+                            '${reservedRoomIds.length} room${reservedRoomIds.length == 1 ? '' : 's'} reserved for upcoming dates — tap Bookings to view',
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              color: AppColors.textMuted,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -291,12 +347,14 @@ class RoomBoardScreen extends ConsumerWidget {
                       padding: const EdgeInsets.fromLTRB(16, 20, 16, 8),
                       child: Row(
                         children: [
-                          Text('Floor $f',
-                              style: const TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w800,
-                                color: AppColors.navy,
-                              )),
+                          Text(
+                            'Floor $f',
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.navy,
+                            ),
+                          ),
                           const SizedBox(width: 8),
                           Text(
                             '${byFloor[f]!.length} rooms',
@@ -314,16 +372,18 @@ class RoomBoardScreen extends ConsumerWidget {
                     sliver: SliverGrid(
                       gridDelegate:
                           const SliverGridDelegateWithMaxCrossAxisExtent(
-                        maxCrossAxisExtent: 132,
-                        childAspectRatio: 0.82,
-                        crossAxisSpacing: 10,
-                        mainAxisSpacing: 10,
-                      ),
+                            maxCrossAxisExtent: 132,
+                            childAspectRatio: 0.82,
+                            crossAxisSpacing: 10,
+                            mainAxisSpacing: 10,
+                          ),
                       delegate: SliverChildBuilderDelegate(
                         (c, i) => RoomCard(
                           item: byFloor[f]![i],
-                          onTap: () =>
-                              _onRoomTap(context, ref, byFloor[f]![i]),
+                          reserved: reservedRoomIds.contains(
+                            byFloor[f]![i].room.id,
+                          ),
+                          onTap: () => _onRoomTap(context, ref, byFloor[f]![i]),
                         ),
                         childCount: byFloor[f]!.length,
                       ),
