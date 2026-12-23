@@ -56,6 +56,7 @@
    - Upcoming bookings can be checked in (opens folio) or cancelled (frees the dates); in-house guests can open their folio.
    - Room board now shows **Reserved** on available rooms with an upcoming booking, and the room sheet shows "Check in now" with the reserved dates.
    - Booking form conflict message now shows the existing booking’s dates and points to Bookings.
+   - Guest matching on submit now uses phone **and** name: a different guest sharing a phone number gets a new guest record instead of renaming the existing guest across old bookings.
 
 ## Verification & artifacts
 

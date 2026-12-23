@@ -186,6 +186,23 @@ class DbService {
     return Guest.fromJson(rows.first);
   }
 
+  /// Find a guest with this phone AND matching name (case-insensitive).
+  /// A shared/reused phone number with a different guest name must not merge
+  /// two different people or rename the earlier guest's history.
+  Future<Guest?> findGuestMatching(String phone, String name) async {
+    final rows = await _client
+        .from('guest')
+        .select()
+        .eq('phone', phone)
+        .order('created_at');
+    final wanted = name.trim().toLowerCase();
+    for (final row in rows) {
+      final existing = ((row['name'] as String?) ?? '').trim().toLowerCase();
+      if (existing == wanted) return Guest.fromJson(row);
+    }
+    return null;
+  }
+
   Future<void> setGuestStateCode(String guestId, String stateCode) =>
       _client.from('guest').update({'state_code': stateCode}).eq('id', guestId);
 

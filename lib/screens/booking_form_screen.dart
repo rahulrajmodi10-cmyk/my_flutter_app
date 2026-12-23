@@ -299,18 +299,18 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
         return;
       }
 
-      // Resolve the guest from the CURRENT phone (never a stale Find result;
-      // re-lookup here also prevents duplicates after a failed first submit).
-      Guest? guest = (_foundGuest != null && _foundGuest!.phone == phone)
+      // Resolve the guest from the CURRENT phone + name. A different person
+      // sharing a phone number gets their own guest record instead of
+      // renaming the first guest (which made rooms 101/102 show the same
+      // name and rewrote that guest's past bookings).
+      final typedName = _name.text.trim();
+      Guest? guest =
+          _foundGuest != null &&
+              _foundGuest!.phone == phone &&
+              _foundGuest!.name.trim().toLowerCase() == typedName.toLowerCase()
           ? _foundGuest
           : null;
-      if (guest == null) {
-        try {
-          guest = await db.findGuestByPhone(phone);
-        } on Exception catch (e) {
-          if (!e.toString().contains('not found')) rethrow;
-        }
-      }
+      guest ??= await db.findGuestMatching(phone, typedName);
 
       // Upload the guest photo and ID image to their private buckets first.
       String? photoUrl;
@@ -358,7 +358,7 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
         isNewGuest = false;
         await db.updateGuestDetails(
           guest.id,
-          name: _name.text.trim(),
+          name: guest.name,
           email: _email.text.trim().isEmpty ? null : _email.text.trim(),
           gstin: _gstin.text.trim().isEmpty
               ? null
