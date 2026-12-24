@@ -15,6 +15,8 @@ class AppUpdate {
   final String releaseUrl;
   final String? downloadUrl;
   final String? assetName;
+  /// Lowercase hex SHA-256 from the GitHub release asset's `digest` field.
+  final String? sha256Digest;
 
   const AppUpdate({
     required this.version,
@@ -24,6 +26,7 @@ class AppUpdate {
     required this.releaseUrl,
     this.downloadUrl,
     this.assetName,
+    this.sha256Digest,
   });
 }
 
@@ -99,7 +102,16 @@ class UpdateService {
           : 'https://github.com/$repo/releases',
       downloadUrl: asset?['browser_download_url'] as String?,
       assetName: asset?['name'] as String?,
+      sha256Digest: sha256FromDigest(asset?['digest']),
     );
+  }
+
+  /// GitHub returns release asset digests as `sha256:<hex>`.
+  /// Returns `null` when the field is missing or malformed.
+  static String? sha256FromDigest(Object? raw) {
+    if (raw is! String) return null;
+    final match = RegExp(r'^sha256:([0-9a-fA-F]{64})$').firstMatch(raw.trim());
+    return match?.group(1)?.toLowerCase();
   }
 
   static Map<String, dynamic>? _pickAsset(List<Map<String, dynamic>> assets) {

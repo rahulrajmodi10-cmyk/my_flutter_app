@@ -29,7 +29,7 @@ begin
     return null;
   end if;
 
-  for i in reverse 1..14 loop
+  for i in reverse 14..1 loop
     ch := upper(substr(p_gstin, i, 1));
     v := strpos(charset, ch) - 1;
     if v < 0 then

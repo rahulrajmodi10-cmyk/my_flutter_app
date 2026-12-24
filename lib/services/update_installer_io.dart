@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
@@ -38,19 +39,30 @@ Future<String> installApk(String path) async {
   }
 }
 
-/// Stream the APK to the app cache directory and report download progress.
+/// Stream the APK to the app cache directory and verify its SHA-256 against
+/// the GitHub release asset digest before handing it to the system installer.
 Future<String> downloadApk({
   required String url,
   required String fileName,
+  required String expectedSha256,
   required void Function(int received, int total) onProgress,
 }) async {
+  final expected = expectedSha256.trim().toLowerCase();
+  if (!RegExp(r'^[0-9a-f]{64}$').hasMatch(expected)) {
+    throw Exception('Release APK has no valid SHA-256 digest');
+  }
+
   final dir = await getTemporaryDirectory();
   final file = File('${dir.path}/$fileName');
-  if (await file.exists() && await _looksLikeApk(file)) {
+  if (await file.exists() &&
+      await _looksLikeApk(file) &&
+      await _sha256Hex(file) == expected) {
     final length = await file.length();
     onProgress(length, length);
     return file.path;
   }
+  // Stale or tampered cached file: never install it.
+  if (await file.exists()) await file.delete();
 
   final client = http.Client();
   IOSink? sink;
@@ -65,15 +77,21 @@ Future<String> downloadApk({
     final total = response.contentLength ?? -1;
     part = File('${file.path}.part');
     sink = part.openWrite();
+    final hash = _Sha256Sink();
     var received = 0;
     await for (final chunk in response.stream) {
       sink.add(chunk);
+      hash.add(chunk);
       received += chunk.length;
       onProgress(received, total);
     }
     await sink.flush();
     await sink.close();
     sink = null;
+    final actual = hash.close();
+    if (actual != expected) {
+      throw Exception('Update checksum mismatch — download refused');
+    }
     if (await file.exists()) await file.delete();
     await part.rename(file.path);
     if (!await _looksLikeApk(file)) {
@@ -91,6 +109,37 @@ Future<String> downloadApk({
     } catch (_) {}
     client.close();
   }
+}
+
+Future<String> _sha256Hex(File file) async {
+  final hash = _Sha256Sink();
+  await for (final chunk in file.openRead()) {
+    hash.add(chunk);
+  }
+  return hash.close();
+}
+
+/// Streaming SHA-256 using only the public `crypto` Converter API.
+class _Sha256Sink {
+  final _DigestSink _result = _DigestSink();
+  late final _sink = sha256.startChunkedConversion(_result);
+
+  void add(List<int> chunk) => _sink.add(chunk);
+
+  String close() {
+    _sink.close();
+    return _result.value.toString();
+  }
+}
+
+class _DigestSink implements Sink<Digest> {
+  Digest? value;
+
+  @override
+  void add(Digest data) => value = data;
+
+  @override
+  void close() {}
 }
 
 /// APK files are ZIP archives, so they start with the bytes `PK`.

@@ -108,6 +108,41 @@ void main() {
       service.close();
     });
 
+    test('exposes the release asset SHA-256 digest for update verification', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      final digest = 'a' * 64;
+      final service = UpdateService(
+        client: MockClient((request) async {
+          return http.Response(
+            _releaseJson(
+              tag: 'v1.0.4',
+              assets: [
+                {
+                  'name': 'gphms-android.apk',
+                  'browser_download_url':
+                      'https://example.com/gphms-android.apk',
+                  'digest': 'sha256:$digest',
+                },
+              ],
+            ),
+            200,
+          );
+        }),
+      );
+
+      final update = await service.checkForUpdate(currentVersion: '1.0.3');
+      expect(update, isNotNull);
+      expect(update!.sha256Digest, digest);
+      service.close();
+    });
+
+    test('sha256FromDigest rejects missing or malformed digests', () {
+      expect(UpdateService.sha256FromDigest('sha256:${'A' * 64}'), 'a' * 64);
+      expect(UpdateService.sha256FromDigest('sha256:short'), isNull);
+      expect(UpdateService.sha256FromDigest('md5:${'a' * 32}'), isNull);
+      expect(UpdateService.sha256FromDigest(null), isNull);
+    });
+
     test('throws on GitHub API failure', () async {
       final service = UpdateService(
         client: MockClient((_) async => http.Response('rate limited', 403)),

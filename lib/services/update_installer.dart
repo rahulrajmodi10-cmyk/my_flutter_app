@@ -16,5 +16,11 @@ Future<String> installApk(String path) => impl.installApk(path);
 Future<String> downloadApk({
   required String url,
   required String fileName,
+  required String expectedSha256,
   required void Function(int received, int total) onProgress,
-}) => impl.downloadApk(url: url, fileName: fileName, onProgress: onProgress);
+}) => impl.downloadApk(
+  url: url,
+  fileName: fileName,
+  expectedSha256: expectedSha256,
+  onProgress: onProgress,
+);

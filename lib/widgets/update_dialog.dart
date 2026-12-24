@@ -105,9 +105,14 @@ class _UpdateDialogState extends State<UpdateDialog> {
         if (url == null || url.isEmpty) {
           throw Exception('No APK asset found in the latest release');
         }
+        final digest = update.sha256Digest;
+        if (digest == null) {
+          throw Exception('Release APK has no SHA-256 digest');
+        }
         final path = await downloadApk(
           url: url,
           fileName: 'gphms-${update.version}.apk',
+          expectedSha256: digest,
           onProgress: (received, total) {
             if (!mounted) return;
             setState(() {

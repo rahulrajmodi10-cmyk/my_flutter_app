@@ -24,7 +24,7 @@ hotel, backed by **Supabase** for realtime multi-device entry.
 - **Day Book**: auto-reconciled daily closing report with collections and expenses by payment mode, cash movement, receipt/expense lines and a shareable PDF. Open it from Dashboard → Day book or Reports → book icon.
 - **Cash handover to owner & GST switch**: each day records opening cash, counted closing cash, the amount handed to the owner and a note (previous closing is suggested as the next opening); the Day Book PDF includes the handover section. Admins can switch GST on/off (Day Book card or Settings) — when off, invoices are non-GST (zero tax, title `INVOICE`, “GST: Not applicable”).
 - **Bookings**: Dedicated list of upcoming reservations and in-house guests (from Dashboard → Bookings or the Room board app bar). Upcoming bookings can be checked in or cancelled; checked-in guests open their folio. Rooms with upcoming reservations show a **Reserved** badge on the room board, and duplicate-room errors include the existing booking dates. If check-out was done by mistake, **Recently checked out** → **Reopen stay** (or Room board → cleaning room → **Reopen last check-out**) puts the booking back to checked-in, marks the room occupied and reopens the folio for editing.
-- **Auto update**: checks the latest GitHub Release on startup (at most every 6 hours) and from Settings → About & updates. Android downloads the release APK and opens the system installer; web reloads the app; Windows/desktop opens the release download. Prompts can be postponed per version.
+- **Auto update**: checks the latest GitHub Release on startup (at most every 6 hours) and from Settings → About & updates. Android downloads the release APK, verifies its SHA-256 against the GitHub release asset `digest`, and opens the system installer; web reloads the app; Windows/desktop opens the release download. Prompts can be postponed per version.
 - Exit confirmation dialog, remember-me email on the login screen
 
 ## Setup
@@ -80,8 +80,17 @@ flutter run -d windows --dart-define=...   # or macos / linux
 
 - On a normal x86_64 machine: `flutter build apk --release --target-platform android-arm64`.
   CI does this automatically — see `.github/workflows/build.yml`
-  (artifacts: `gphms-apk-release`, `gphms-web`, `gphms-windows`). The release build
-  uses the existing debug signing config, so it installs without extra setup.
+  (artifacts: `gphms-android-apk`, `gphms-web`, `gphms-windows`). Pushing a `v*`
+  tag also attaches all three artifacts to the GitHub Release and verifies the
+  APK is present. The release build currently uses the existing debug signing
+  config, so it installs without extra setup.
+
+  **Signing migration (when moving to production):** generate a dedicated
+  release keystore, keep it outside the repo, configure `signingConfigs.release`
+  in `android/app/build.gradle.kts`, and make a one-time coordinated upgrade
+  announcement — Android will refuse to install the new APK *over* an existing
+  debug-signed install, so users must uninstall first (or use an in-app
+  migration prompt). Do not switch keys silently while auto-update is active.
 - On arm64-only devices (e.g. Android/Termux): the same arm64 release build works
   with the existing **qemu/box64** shims around the x86_64 SDK/NDK binaries.
   See `docs/LOCAL_BUILD_NOTES.md` for the recipe.
@@ -125,6 +134,15 @@ Palace*, with the Golden Palace dome app icon).
    Actions*). The `windows` job produces `gphms-windows.zip` (`gphms.exe`) as an
    artifact on every push.
 2. **On any Windows PC**: `flutter build windows --release --dart-define=SUPABASE_URL=... --dart-define=SUPABASE_ANON_KEY=...`
+
+## Release hygiene
+
+- Do **not** include `supabase/` SQL files (especially `seed_staff.sql`) in
+  public release archives. They contain staff account emails and setup notes.
+- Rotate initial staff PINs after first login; never put real PINs in git.
+- The web build uses `--base-href=/my_flutter_app/` for GitHub Pages. For
+  hosting at a domain root, rebuild with `--base-href=/` (or set `<base>` in
+  `web/index.html`), otherwise Flutter assets will not load.
 
 ## Docs
 

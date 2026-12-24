@@ -3,6 +3,7 @@ name: Build gphms
 on:
   push:
     branches: [master]
+    tags: ['v*']
   workflow_dispatch:
 
 permissions:
@@ -22,10 +23,11 @@ jobs:
       # Secrets (Settings -> Secrets and variables -> Actions):
       #   SUPABASE_URL, SUPABASE_ANON_KEY — baked into the web bundle.
       - run: flutter build web --release --base-href=/my_flutter_app/ --dart-define=SUPABASE_URL=${{ secrets.SUPABASE_URL }} --dart-define=SUPABASE_ANON_KEY=${{ secrets.SUPABASE_ANON_KEY }}
+      - run: cd build && zip -rq gphms-web.zip web
       - uses: actions/upload-artifact@v4
         with:
           name: gphms-web
-          path: build/web
+          path: build/gphms-web.zip
 
   apk:
     runs-on: ubuntu-latest
@@ -41,10 +43,11 @@ jobs:
       # CI runners are x86_64, so the stock NDK works natively here.
       # Release signing uses the existing debug key configured in app/build.gradle.
       - run: flutter build apk --release --target-platform android-arm64 --dart-define=SUPABASE_URL=${{ secrets.SUPABASE_URL }} --dart-define=SUPABASE_ANON_KEY=${{ secrets.SUPABASE_ANON_KEY }}
+      - run: mv build/app/outputs/flutter-apk/app-release.apk gphms-android.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: gphms-apk-release
-          path: build/app/outputs/flutter-apk/app-release.apk
+          name: gphms-android-apk
+          path: gphms-android.apk
 
   windows:
     runs-on: windows-latest
@@ -65,3 +68,34 @@ jobs:
         with:
           name: gphms-windows
           path: gphms-windows.zip
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [web, apk, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Attach all platform artifacts to the GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" \
+              dist/gphms-android.apk dist/gphms-web.zip dist/gphms-windows.zip \
+              --clobber
+          else
+            gh release create "$TAG" \
+              dist/gphms-android.apk dist/gphms-web.zip dist/gphms-windows.zip \
+              --generate-notes
+          fi
+      - name: Verify the APK asset is present
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: gh release view "$TAG" --json assets --jq '.assets[].name' | grep -qx 'gphms-android.apk'

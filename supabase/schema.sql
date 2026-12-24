@@ -41,7 +41,7 @@ on conflict (id) do nothing;
 -- ---------------------------------------------------------------------------
 create table if not exists room_category (
   id uuid primary key default gen_random_uuid(),
-  name text not null,
+  name text not null unique,
   base_price numeric(10, 2) not null,
   sac_code text not null default '996331',   -- hotel accommodation
   gst_rate numeric(5, 2) not null default 12, -- 12% <= ₹7500/night, else 18%
@@ -50,7 +50,7 @@ create table if not exists room_category (
 
 create table if not exists extra_item (
   id uuid primary key default gen_random_uuid(),
-  name text not null,
+  name text not null unique,
   price numeric(10, 2) not null,
   sac_code text not null default '996331',
   gst_rate numeric(5, 2) not null default 5,

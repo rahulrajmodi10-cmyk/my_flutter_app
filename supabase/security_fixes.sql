@@ -46,6 +46,10 @@ as $$
 declare
   n int;
 begin
+  if not public.is_staff() then
+    raise exception 'Not authorized to allocate invoice numbers'
+      using errcode = 'insufficient_privilege';
+  end if;
   insert into invoice_series (fy, last_no) values (p_fy, 1)
   on conflict (fy) do update set last_no = invoice_series.last_no + 1
   returning last_no into n;
@@ -122,6 +126,10 @@ as $$
 declare
   n int;
 begin
+  if not public.is_staff() then
+    raise exception 'Not authorized to allocate receipt numbers'
+      using errcode = 'insufficient_privilege';
+  end if;
   update receipt_series set last_no = last_no + 1 where id = 1
   returning last_no into n;
   return n;
@@ -284,6 +292,10 @@ declare
   v_number text;
   v_invoice invoice;
 begin
+  if not public.is_staff() then
+    raise exception 'Not authorized to issue invoices'
+      using errcode = 'insufficient_privilege';
+  end if;
   if exists (select 1 from invoice where folio_id = p_folio_id) then
     raise exception 'folio % already has an invoice', p_folio_id
       using errcode = 'unique_violation';
@@ -355,11 +367,20 @@ union all
 select 'extra name unique', count(*)::text
   from pg_constraint where conname = 'extra_item_name_key'
 union all
-select 'night-audit cron job', count(*)::text
-  from cron.job where jobname = 'nightly-room-charges'
-union all
 select 'invoice folio unique', count(*)::text
   from pg_constraint where conname = 'invoice_folio_id_key'
 union all
 select 'issue_invoice fn', count(*)::text
   from pg_proc where proname = 'issue_invoice';
+
+-- cron.job only exists when pg_cron is enabled; check it separately so this
+-- script still succeeds on projects without the extension.
+do $$
+begin
+  if to_regclass('cron.job') is not null then
+    raise notice 'night-audit cron job count: %',
+      (select count(*) from cron.job where jobname = 'nightly-room-charges');
+  else
+    raise notice 'night-audit cron job: pg_cron not enabled';
+  end if;
+end $$;

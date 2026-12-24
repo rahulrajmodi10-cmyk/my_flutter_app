@@ -12,8 +12,12 @@
 -- Then attach the staff profile row (role controls access — see RLS):
 
 -- Golden Palace, Jagdalpur accounts (PIN = Auth password, min 6 chars):
---   admin        goldenpalacejdp@gmail.com      PIN 123400
---   receptionist goldenpalacejdp+desk@gmail.com PIN 567800
+--   admin        goldenpalacejdp@gmail.com
+--   receptionist goldenpalacejdp+desk@gmail.com
+--
+-- SECURITY: choose a unique 6+ digit PIN for each account and rotate the
+-- initial setup PINs immediately after first login. Never commit real PINs
+-- to git or ship this SQL file in public release bundles.
 
 insert into staff (id, name, email, role)
 select u.id, 'Owner / Admin', u.email, 'admin'
