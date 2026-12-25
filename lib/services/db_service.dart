@@ -345,6 +345,19 @@ class DbService {
   Future<void> setRoomStatus(String roomId, String status) =>
       _client.from('room').update({'status': status}).eq('id', roomId);
 
+  /// Block a room (out of service) or unblock it. Blocking stores the reason;
+  /// unblocking restores availability and clears the reason.
+  Future<void> setRoomBlocked(
+    String roomId, {
+    required bool blocked,
+    String? reason,
+  }) => _client.from('room').update({
+    'status': blocked ? 'blocked' : 'available',
+    'blocked_reason': blocked && reason != null && reason.trim().isNotEmpty
+        ? reason.trim()
+        : null,
+  }).eq('id', roomId);
+
   /// Override the nightly rate for one room. Pass null to clear the override
   /// and fall back to the category's base price.
   Future<void> setRoomPriceOverride(String roomId, double? price) =>

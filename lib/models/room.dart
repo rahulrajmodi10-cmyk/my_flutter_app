@@ -29,6 +29,7 @@ class Room {
   final int floor;
   final String status; // available | occupied | cleaning | maintenance | blocked
   final double? priceOverride;
+  final String? blockedReason;
 
   const Room({
     required this.id,
@@ -37,6 +38,7 @@ class Room {
     required this.floor,
     required this.status,
     this.priceOverride,
+    this.blockedReason,
   });
 
   bool get isAvailable => status == 'available';
@@ -50,6 +52,12 @@ class Room {
         priceOverride: json['price_override'] == null
             ? null
             : (json['price_override'] as num).toDouble(),
+        blockedReason: (() {
+          final r = json['blocked_reason'] as String?;
+          if (r == null) return null;
+          final t = r.trim();
+          return t.isEmpty ? null : t;
+        })(),
       );
 }
 

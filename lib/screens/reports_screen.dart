@@ -1,3 +1,8 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:printing/printing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -8,6 +13,7 @@ import '../providers/rooms_provider.dart';
 import '../services/db_service.dart';
 import '../utils/payment_method.dart';
 import '../theme/app_theme.dart';
+import '../utils/share_file.dart';
 import '../widgets/ui_kit.dart';
 
 /// Daily reports: arrivals/departures, housekeeping, revenue and outstanding.
@@ -21,6 +27,194 @@ class ReportsScreen extends ConsumerStatefulWidget {
 class _ReportsScreenState extends ConsumerState<ReportsScreen> {
   DateTime _date = DateTime.now();
   bool _busy = false;
+
+  Future<String?> _promptExportChoice(BuildContext context) =>
+      showDialog<String>(
+        context: context,
+        builder: (c) => SimpleDialog(
+          title: const Text('Export CSV'),
+          children: [
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(c, 'payments'),
+              child: const Text('Payments — last 30 days'),
+            ),
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(c, 'expenses'),
+              child: const Text('Expenses — last 30 days'),
+            ),
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(c, 'bookings'),
+              child: const Text('Bookings — active + last 30 days'),
+            ),
+          ],
+        ),
+      );
+
+  String _csvEscape(String v) => (v.contains(',') ||
+          v.contains('"') ||
+          v.contains('\n'))
+      ? '"${v.replaceAll('"', '""')}"'
+      : v;
+
+  String _csvText(List<List<String>> rows) {
+    final buf = StringBuffer();
+    for (final row in rows) {
+      buf.writeln(row.map(_csvEscape).join(','));
+    }
+    return buf.toString();
+  }
+
+  Future<void> _exportCsv(BuildContext context) async {
+    if (_busy) return;
+    final choice = await _promptExportChoice(context);
+    if (choice == null) return;
+    setState(() => _busy = true);
+    try {
+      final db = ref.read(dbProvider);
+      final now = DateTime.now();
+      final since = now.subtract(const Duration(days: 30));
+      final fromIso =
+          DateTime(since.year, since.month, since.day).toUtc().toIso8601String();
+      final fromDate = DateFormat('yyyy-MM-dd').format(since);
+      final dateNow = DateFormat('yyyy-MM-dd').format(now);
+      final List<List<String>> rows;
+      String filename;
+      String emptyMessage;
+
+      if (choice == 'payments') {
+        final q = await db.client
+            .from('payment')
+            .select('receipt_no, paid_at, method, amount')
+            .gte('paid_at', fromIso)
+            .order('paid_at');
+        rows = [['receipt_no', 'date', 'time', 'method', 'amount']];
+        for (final p in q) {
+          final at = DateTime.parse(p['paid_at'] as String).toLocal();
+          rows.add([
+            p['receipt_no']?.toString() ?? '',
+            DateFormat('yyyy-MM-dd').format(at),
+            DateFormat('HH:mm').format(at),
+            p['method']?.toString() ?? '',
+            (p['amount'] as num).toDouble().toStringAsFixed(2),
+          ]);
+        }
+        filename = 'gphms-payments-$dateNow.csv';
+        emptyMessage = 'No payments in the last 30 days';
+      } else if (choice == 'expenses') {
+        final q = await db.client
+            .from('expense')
+            .select('incurred_at, category, description, method, amount')
+            .gte('incurred_at', fromIso)
+            .order('incurred_at');
+        rows = [['date', 'category', 'description', 'method', 'amount']];
+        for (final e in q) {
+          final at = DateTime.parse(e['incurred_at'] as String).toLocal();
+          rows.add([
+            DateFormat('yyyy-MM-dd').format(at),
+            e['category']?.toString() ?? '',
+            e['description']?.toString() ?? '',
+            e['method']?.toString() ?? '',
+            (e['amount'] as num).toDouble().toStringAsFixed(2),
+          ]);
+        }
+        filename = 'gphms-expenses-$dateNow.csv';
+        emptyMessage = 'No expenses in the last 30 days';
+      } else {
+        final q = await db.client
+            .from('booking')
+            .select(
+                'id, check_in, check_out, status, source, rate, adults, room_id, guest_id')
+            .neq('status', 'cancelled')
+            .or(
+                'check_in.gte.$fromDate,check_out.gte.$fromDate,status.eq.booked,status.eq.checked-in')
+            .order('check_in', ascending: true)
+            .limit(1000);
+        final guestIds = q
+            .map((b) => b['guest_id']?.toString() ?? '')
+            .where((id) => id.isNotEmpty)
+            .toSet()
+            .toList();
+        final roomIds = q
+            .map((b) => b['room_id']?.toString() ?? '')
+            .where((id) => id.isNotEmpty)
+            .toSet()
+            .toList();
+        final gNames = <String, String>{};
+        final rNumbers = <String, String>{};
+        if (guestIds.isNotEmpty) {
+          final guests = await db.client
+              .from('guest')
+              .select('id, name')
+              .inFilter('id', guestIds);
+          for (final g in guests) {
+            gNames[g['id'] as String] = g['name']?.toString() ?? '';
+          }
+        }
+        if (roomIds.isNotEmpty) {
+          final rooms = await db.client
+              .from('room')
+              .select('id, number')
+              .inFilter('id', roomIds);
+          for (final r in rooms) {
+            rNumbers[r['id'] as String] = r['number']?.toString() ?? '';
+          }
+        }
+        rows = [[
+          'guest', 'room', 'check_in', 'check_out', 'nights', 'status',
+          'source', 'rate', 'adults'
+        ]];
+        for (final b in q) {
+          final inDate = DateTime.tryParse(b['check_in'] as String);
+          final outDate = DateTime.tryParse(b['check_out'] as String);
+          final nights = inDate != null && outDate != null
+              ? outDate.difference(inDate).inDays
+              : 0;
+          rows.add([
+            gNames[b['guest_id'] as String] ?? '',
+            rNumbers[b['room_id'] as String] ?? '',
+            inDate != null ? DateFormat('yyyy-MM-dd').format(inDate) : '',
+            outDate != null ? DateFormat('yyyy-MM-dd').format(outDate) : '',
+            nights.toString(),
+            b['status']?.toString() ?? '',
+            b['source']?.toString() ?? '',
+            (b['rate'] as num?)?.toDouble().toStringAsFixed(0) ?? '',
+            '${b['adults'] ?? ''}',
+          ]);
+        }
+        filename = 'gphms-bookings-$dateNow.csv';
+        emptyMessage = 'No bookings to export';
+      }
+
+      if (rows.length <= 1) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(emptyMessage)),
+          );
+        }
+        return;
+      }
+
+      final bytes = Uint8List.fromList(utf8.encode(_csvText(rows)));
+      if (kIsWeb) {
+        await Printing.sharePdf(bytes: bytes, filename: filename);
+      } else {
+        await shareFile(bytes, filename);
+      }
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Exported ${rows.length - 1} row(s)')),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Export failed: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
 
   String get _dateStr => DateFormat('yyyy-MM-dd').format(_date);
 
@@ -52,6 +246,11 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
       appBar: AppBar(
         title: const Text('Reports'),
         actions: [
+          IconButton(
+            tooltip: 'Export CSV',
+            onPressed: _busy ? null : () => _exportCsv(context),
+            icon: const Icon(Icons.file_download_outlined),
+          ),
           IconButton(
             tooltip: 'Open Day Book',
             onPressed: () => context.push('/dashboard/day-book?date=$_dateStr'),

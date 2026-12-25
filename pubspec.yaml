@@ -1,7 +1,7 @@
 name: gphms
 description: Hotel management system — live room board, bookings, GST invoices, ID scan (Flutter + Supabase)
 publish_to: 'none'
-version: 1.0.9+9
+version: 1.1.0+10
 
 environment:
   sdk: ^3.14.0

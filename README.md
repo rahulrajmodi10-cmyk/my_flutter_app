@@ -10,7 +10,7 @@ hotel, backed by **Supabase** for realtime multi-device entry.
 ## Features
 
 - Live room board (32 rooms), synced in realtime across devices (automatic REST polling fallback if websockets are blocked)
-- Bookings, check-in / check-out, room status (available / occupied / cleaning / maintenance / blocked)
+- Bookings, check-in / check-out, room status (available / occupied / cleaning / maintenance / blocked) — block a room with a reason from the Room board
 - Floor-wise room management (add/delete rooms, per-room rate override, add categories) in Settings → Rooms & categories
 - Folios with extras (food, laundry, minibar, parking…), payments & receipts
 - **GST-compliant invoices**: GSTIN, SAC codes, CGST+SGST (intra-state) or IGST (inter-state), amount in words (Indian lakh/crore), QR, PDF — printed/downloaded and stored in the private `invoices` bucket
@@ -19,7 +19,7 @@ hotel, backed by **Supabase** for realtime multi-device entry.
 - Staff roles (admin / receptionist) with PIN login, audit log, RLS
 - **Staff admin** (Settings → Staff accounts): add staff, change roles, send PIN reset, remove access; change your own PIN. The last admin can never be demoted or removed.
 - **Night audit** (Settings → Night audit) posts one room charge per night stayed; idempotent, and can also be scheduled with pg_cron
-- **Reports**: arrivals / departures / in-house, housekeeping board, occupancy, day & month revenue by payment method, outstanding balances, booking sources
+- **Reports**: arrivals / departures / in-house, housekeeping board, occupancy, day & month revenue by payment method, outstanding balances, booking sources. Export payments / expenses / bookings as CSV (Reports → Export)
 - **Expenses** (new): hotel-side spend by category with Cash/UPI/Card/Bank/Other payment-mode totals and filters
 - **Day Book**: auto-reconciled daily closing report with collections and expenses by payment mode, cash movement, receipt/expense lines and a shareable PDF. Open it from Dashboard → Day book or Reports → book icon.
 - **Cash handover to owner & GST switch**: each day records opening cash, counted closing cash, the amount handed to the owner and a note (previous closing is suggested as the next opening); the Day Book PDF includes the handover section. Admins can switch GST on/off (Day Book card or Settings) — when off, invoices are non-GST (zero tax, title `INVOICE`, “GST: Not applicable”).

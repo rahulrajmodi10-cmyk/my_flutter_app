@@ -153,7 +153,22 @@ class RoomBoardScreen extends ConsumerStatefulWidget {
                 ),
               // Never offer housekeeping/maintenance for an occupied room:
               // flipping its status mid-stay would free it for double-booking.
-              if (item.room.status != 'occupied') ...[
+              if (item.room.status == 'blocked')
+                ListTile(
+                  leading: const Icon(
+                    Icons.check_circle_outline_rounded,
+                    color: AppColors.success,
+                  ),
+                  title: const Text('Unblock room'),
+                  subtitle: Text(
+                    item.room.blockedReason == null
+                        ? 'Take this room back in service'
+                        : 'Reason on file: ${item.room.blockedReason}',
+                    style: const TextStyle(fontSize: 11.5),
+                  ),
+                  onTap: () => Navigator.pop(c, 'unblock'),
+                )
+              else if (item.room.status != 'occupied') ...[
                 ListTile(
                   leading: const Icon(
                     Icons.cleaning_services_outlined,
@@ -169,6 +184,18 @@ class RoomBoardScreen extends ConsumerStatefulWidget {
                   ),
                   title: const Text('Mark maintenance'),
                   onTap: () => Navigator.pop(c, 'maintenance'),
+                ),
+                ListTile(
+                  leading: const Icon(
+                    Icons.block_rounded,
+                    color: AppColors.danger,
+                  ),
+                  title: const Text('Block room'),
+                  subtitle: const Text(
+                    'Out of service (e.g. heavy issue)',
+                    style: TextStyle(fontSize: 11.5),
+                  ),
+                  onTap: () => Navigator.pop(c, 'block'),
                 ),
               ],
               if (item.room.status == 'cleaning' ||
@@ -336,8 +363,67 @@ class RoomBoardScreen extends ConsumerStatefulWidget {
         } catch (e) {
           if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not shift room: $e')));
         }
+      case 'block':
+        final reason = TextEditingController();
+        final ok = await showDialog<bool>(
+          context: context,
+          builder: (c) => StatefulBuilder(builder: (c, setD) => AlertDialog(
+            title: const Text('Block room'),
+            content: Column(mainAxisSize: MainAxisSize.min, children: [
+              Text('Block room ${item.room.number}? It will show as blocked on the board and cannot be booked.'),
+              const SizedBox(height: 10),
+              TextField(
+                controller: reason,
+                maxLines: 2,
+                decoration: const InputDecoration(
+                  labelText: 'Reason (e.g. AC issue)',
+                ),
+              ),
+            ]),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+              FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Block')),
+            ],
+          )),
+        );
+        final reasonText = reason.text.trim();
+        reason.dispose();
+        if (ok != true) return;
+        try {
+          await db.setRoomBlocked(item.room.id, blocked: true, reason: reasonText);
+          ref.invalidate(roomsProvider);
+          ref.invalidate(roomBoardProvider);
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('Room ${item.room.number} blocked')),
+            );
+          }
+        } catch (e) {
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('Could not block room: $e')),
+            );
+          }
+        }
+      case 'unblock':
+        try {
+          await db.setRoomBlocked(item.room.id, blocked: false);
+          ref.invalidate(roomsProvider);
+          ref.invalidate(roomBoardProvider);
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('Room ${item.room.number} unblocked')),
+            );
+          }
+        } catch (e) {
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('Could not unblock room: $e')),
+            );
+          }
+        }
       default:
-        const allowed = {'available', 'cleaning', 'maintenance', 'blocked'};
+        const allowed = {'available', 'cleaning', 'maintenance'};
         if (!allowed.contains(action) || item.room.status == 'occupied') {
           if (context.mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
