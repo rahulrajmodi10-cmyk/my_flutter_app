@@ -735,11 +735,19 @@ class _OperationsCard extends StatelessWidget {
               color: AppColors.info,
             ),
             _Metric(
-              label: 'Charges posted',
+              label: 'Billed to folios',
               value:
                   '${data.chargesPosted} · ${inr.format(data.chargesAmount)}',
               icon: Icons.receipt_long_rounded,
               color: AppColors.navyLight,
+            ),
+            const Padding(
+              padding: EdgeInsets.fromLTRB(44, 2, 0, 2),
+              child: Text(
+                'Room nights and extras added to guest bills — not cash '
+                'received. Cash collected is under Receipts.',
+                style: TextStyle(fontSize: 11, color: AppColors.navyLight),
+              ),
             ),
           ],
         ),

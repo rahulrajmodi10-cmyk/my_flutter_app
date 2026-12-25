@@ -103,11 +103,22 @@ class DayBookReportService {
             _row('Departures', '${data.departures}'),
             _row('In-house guests', '${data.inHouse}'),
             _row(
-              'Charges posted',
+              'Billed to folios',
               '${data.chargesPosted} (${_money(data.chargesAmount)})',
             ),
             _row('Receipts recorded', '${data.receipts.length}'),
             _row('Expenses recorded', '${data.expenseEntries.length}'),
+            pw.Padding(
+              padding: const pw.EdgeInsets.only(top: 4),
+              child: pw.Text(
+                'Billed to folios = room nights and extras added to guest '
+                'bills, not cash received. Cash collected is under Receipts.',
+                style: const pw.TextStyle(
+                  fontSize: 7.5,
+                  color: PdfColors.grey700,
+                ),
+              ),
+            ),
           ]),
           pw.SizedBox(height: 12),
           _section(
