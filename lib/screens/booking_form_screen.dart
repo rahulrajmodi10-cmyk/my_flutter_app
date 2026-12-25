@@ -36,6 +36,8 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
   String? _roomId;
   DateTime _checkIn = DateTime.now();
   DateTime _checkOut = DateTime.now().add(const Duration(days: 1));
+  DateTime? _actualCheckInAt;
+  DateTime? _actualCheckOutAt;
   String _source = 'walk-in';
   String? _guestState;
   bool _busy = false;
@@ -202,7 +204,7 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
     final picked = await showDatePicker(
       context: context,
       initialDate: isCheckIn ? _checkIn : _checkOut,
-      firstDate: DateTime.now().subtract(const Duration(days: 1)),
+      firstDate: DateTime(2020),
       lastDate: DateTime.now().add(const Duration(days: 365)),
     );
     if (picked == null || !mounted) return;
@@ -220,6 +222,30 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
     } else {
       setState(() => _checkOut = picked);
     }
+  }
+
+  Future<void> _pickActualDateTime(bool isCheckIn) async {
+    final base = isCheckIn ? (_actualCheckInAt ?? _checkIn) : (_actualCheckOutAt ?? _checkOut);
+    final date = await showDatePicker(
+      context: context,
+      initialDate: DateTime(base.year, base.month, base.day),
+      firstDate: DateTime(2020),
+      lastDate: DateTime.now().add(const Duration(days: 365)),
+    );
+    if (date == null || !mounted) return;
+    final time = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(base),
+    );
+    if (time == null || !mounted) return;
+    final dt = DateTime(date.year, date.month, date.day, time.hour, time.minute);
+    setState(() {
+      if (isCheckIn) {
+        _actualCheckInAt = dt;
+      } else {
+        _actualCheckOutAt = dt;
+      }
+    });
   }
 
   Future<void> _findGuest() async {
@@ -374,6 +400,8 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
           roomId: _roomId!,
           checkIn: _checkIn,
           checkOut: _checkOut,
+          actualCheckInAt: _checkInNow ? (_actualCheckInAt ?? DateTime.now()) : _actualCheckInAt,
+          actualCheckOutAt: _actualCheckOutAt,
           adults: int.tryParse(_adults.text.trim()) ?? 1,
           children: int.tryParse(_children.text.trim()) ?? 0,
           rate: double.tryParse(_rate.text) ?? 0,
@@ -384,7 +412,7 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
       );
       if (_checkInNow) {
         // Opens the folio (+posts any advance) and marks the room occupied.
-        await db.checkInBooking(booking.id);
+        await db.checkInBooking(booking.id, actualCheckInAt: _actualCheckInAt ?? DateTime.now());
       }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -814,6 +842,23 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
                       ),
                       controlAffinity: ListTileControlAffinity.leading,
                       contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                    ),
+                    const Divider(height: 1, indent: 16, endIndent: 16),
+                    ListTile(
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+                      leading: const Icon(Icons.schedule_rounded, color: AppColors.navy),
+                      title: const Text('Actual check-in time (optional)', style: TextStyle(fontWeight: FontWeight.w700)),
+                      subtitle: Text(_actualCheckInAt == null ? 'Use now / set backdate-time for late entry' : DateFormat('dd MMM yyyy, hh:mm a').format(_actualCheckInAt!)),
+                      trailing: TextButton(onPressed: () => _pickActualDateTime(true), child: Text(_actualCheckInAt == null ? 'Set' : 'Change')),
+                      onTap: () => _pickActualDateTime(true),
+                    ),
+                    ListTile(
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+                      leading: const Icon(Icons.history_toggle_off_rounded, color: AppColors.navy),
+                      title: const Text('Actual check-out time (optional)', style: TextStyle(fontWeight: FontWeight.w700)),
+                      subtitle: Text(_actualCheckOutAt == null ? 'Set if entering after guest already left' : DateFormat('dd MMM yyyy, hh:mm a').format(_actualCheckOutAt!)),
+                      trailing: TextButton(onPressed: () => _pickActualDateTime(false), child: Text(_actualCheckOutAt == null ? 'Set' : 'Change')),
+                      onTap: () => _pickActualDateTime(false),
                     ),
                     const Divider(height: 1, indent: 16, endIndent: 16),
                     CheckboxListTile(

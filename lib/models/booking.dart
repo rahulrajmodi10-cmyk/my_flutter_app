@@ -4,6 +4,10 @@ class Booking {
   final String roomId;
   final DateTime checkIn;
   final DateTime checkOut;
+  final DateTime? actualCheckInAt;
+  final DateTime? actualCheckOutAt;
+  final String? shiftedFromRoomId;
+  final String? shiftNote;
   final int adults;
   final int children;
   final double rate;
@@ -17,6 +21,10 @@ class Booking {
     required this.roomId,
     required this.checkIn,
     required this.checkOut,
+    this.actualCheckInAt,
+    this.actualCheckOutAt,
+    this.shiftedFromRoomId,
+    this.shiftNote,
     required this.adults,
     required this.children,
     required this.rate,
@@ -39,6 +47,14 @@ class Booking {
         roomId: json['room_id'] as String,
         checkIn: DateTime.parse(json['check_in'] as String),
         checkOut: DateTime.parse(json['check_out'] as String),
+        actualCheckInAt: json['actual_check_in_at'] == null
+            ? null
+            : DateTime.parse(json['actual_check_in_at'] as String),
+        actualCheckOutAt: json['actual_check_out_at'] == null
+            ? null
+            : DateTime.parse(json['actual_check_out_at'] as String),
+        shiftedFromRoomId: json['shifted_from_room_id'] as String?,
+        shiftNote: json['shift_note'] as String?,
         adults: json['adults'] as int,
         children: json['children'] as int,
         rate: (json['rate'] as num).toDouble(),
@@ -52,6 +68,10 @@ class Booking {
         'room_id': roomId,
         'check_in': checkIn.toIso8601String().substring(0, 10),
         'check_out': checkOut.toIso8601String().substring(0, 10),
+        if (actualCheckInAt != null)
+          'actual_check_in_at': actualCheckInAt!.toUtc().toIso8601String(),
+        if (actualCheckOutAt != null)
+          'actual_check_out_at': actualCheckOutAt!.toUtc().toIso8601String(),
         'adults': adults,
         'children': children,
         'rate': rate,

@@ -51,42 +51,45 @@ class BookingsScreen extends ConsumerWidget {
   ) async {
     final guest = _map(booking['guest']);
     final room = _map(booking['room']);
+    DateTime actual = DateTime.now();
     final ok = await showDialog<bool>(
       context: context,
-      builder: (c) => AlertDialog(
+      builder: (c) => StatefulBuilder(builder: (c, setD) => AlertDialog(
         title: const Text('Check in guest?'),
-        content: Text(
-          'Check in ${guest['name'] ?? 'this guest'} to Room '
-          '${room['number'] ?? '—'}? A folio will be opened.',
-        ),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Check in ${guest['name'] ?? 'this guest'} to Room ${room['number'] ?? '—'}? A folio will be opened.'),
+          const SizedBox(height: 12),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Actual check-in time'),
+            subtitle: Text(DateFormat('d MMM yyyy, hh:mm a').format(actual)),
+            trailing: TextButton(child: const Text('Change'), onPressed: () async {
+              final d = await showDatePicker(context: c, initialDate: actual, firstDate: DateTime(2020), lastDate: DateTime.now().add(const Duration(days: 365)));
+              if (d == null || !c.mounted) return;
+              final t = await showTimePicker(context: c, initialTime: TimeOfDay.fromDateTime(actual));
+              if (t == null) return;
+              setD(() => actual = DateTime(d.year,d.month,d.day,t.hour,t.minute));
+            }),
+          ),
+          const Text('Use back date/time if you are entering this later.', style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
+        ]),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(c, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(c, true),
-            child: const Text('Check in'),
-          ),
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Check in')),
         ],
-      ),
+      )),
     );
     if (ok != true) return;
     try {
-      await ref.read(dbProvider).checkInBooking(booking['id'] as String);
+      await ref.read(dbProvider).checkInBooking(booking['id'] as String, actualCheckInAt: actual);
       _invalidate(ref);
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Checked in — Room ${room['number'] ?? '—'} folio opened',
-          ),
-        ),
+        SnackBar(content: Text('Checked in — Room ${room['number'] ?? '—'} folio opened')),
       );
     } catch (e) {
       if (!context.mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Check-in failed: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Check-in failed: $e')));
     }
   }
 
@@ -214,6 +217,128 @@ class BookingsScreen extends ConsumerWidget {
     }
   }
 
+  Future<void> _deleteEntry(
+    BuildContext context,
+    WidgetRef ref,
+    Map<String, dynamic> booking,
+  ) async {
+    final guest = _map(booking['guest']);
+    final room = _map(booking['room']);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Delete entry?'),
+        content: Text(
+          'Delete booking for ${guest['name'] ?? 'this guest'} (Room ${room['number'] ?? '—'})?\n\n'
+          'This removes the booking and its folio/charges/payments/invoice records. This cannot be undone.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+          FilledButton(
+            onPressed: () => Navigator.pop(c, true),
+            style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await ref.read(dbProvider).deleteBookingEntry(booking['id'] as String);
+      _invalidate(ref);
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Entry deleted')));
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not delete entry: $e')));
+    }
+  }
+
+  Future<void> _editStay(
+    BuildContext context,
+    WidgetRef ref,
+    Map<String, dynamic> booking,
+  ) async {
+    DateTime checkIn = _date(booking['check_in']) ?? DateTime.now();
+    DateTime checkOut = _date(booking['check_out']) ?? DateTime.now().add(const Duration(days: 1));
+    DateTime? actualIn = _date(booking['actual_check_in_at']);
+    DateTime? actualOut = _date(booking['actual_check_out_at']);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => StatefulBuilder(builder: (c, setD) {
+        Future<void> pickDate(bool isIn) async {
+          final picked = await showDatePicker(
+            context: c,
+            initialDate: isIn ? checkIn : checkOut,
+            firstDate: DateTime(2020),
+            lastDate: DateTime.now().add(const Duration(days: 365)),
+          );
+          if (picked == null) return;
+          setD(() {
+            if (isIn) {
+              checkIn = picked;
+              if (!checkOut.isAfter(checkIn)) checkOut = checkIn.add(const Duration(days: 1));
+            } else {
+              checkOut = picked;
+            }
+          });
+        }
+        Future<void> pickActual(bool isIn) async {
+          final base = (isIn ? actualIn : actualOut) ?? (isIn ? checkIn : checkOut);
+          final d = await showDatePicker(context: c, initialDate: DateTime(base.year, base.month, base.day), firstDate: DateTime(2020), lastDate: DateTime.now().add(const Duration(days: 365)));
+          if (d == null) return;
+          if (!c.mounted) return;
+          final t = await showTimePicker(context: c, initialTime: TimeOfDay.fromDateTime(base));
+          if (t == null) return;
+          setD(() {
+            final dt = DateTime(d.year, d.month, d.day, t.hour, t.minute);
+            if (isIn) {
+              actualIn = dt;
+            } else {
+              actualOut = dt;
+            }
+          });
+        }
+        String fmtD(DateTime d) => DateFormat('d MMM yyyy').format(d);
+        String fmtDt(DateTime? d) => d == null ? 'Not set' : DateFormat('d MMM yyyy, hh:mm a').format(d);
+        return AlertDialog(
+          title: const Text('Edit stay / backdate'),
+          content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+            ListTile(contentPadding: EdgeInsets.zero, title: const Text('Check-in date'), subtitle: Text(fmtD(checkIn)), trailing: TextButton(onPressed: () => pickDate(true), child: const Text('Change'))),
+            ListTile(contentPadding: EdgeInsets.zero, title: const Text('Check-out date'), subtitle: Text(fmtD(checkOut)), trailing: TextButton(onPressed: () => pickDate(false), child: const Text('Change'))),
+            const Divider(),
+            ListTile(contentPadding: EdgeInsets.zero, title: const Text('Actual check-in time'), subtitle: Text(fmtDt(actualIn)), trailing: TextButton(onPressed: () => pickActual(true), child: const Text('Set'))),
+            ListTile(contentPadding: EdgeInsets.zero, title: const Text('Actual check-out time'), subtitle: Text(fmtDt(actualOut)), trailing: TextButton(onPressed: () => pickActual(false), child: const Text('Set'))),
+          ])),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Save')),
+          ],
+        );
+      }),
+    );
+    if (ok != true) return;
+    if (!checkOut.isAfter(checkIn)) {
+      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Check-out must be after check-in')));
+      return;
+    }
+    try {
+      await ref.read(dbProvider).updateBookingStay(
+        booking['id'] as String,
+        checkIn: checkIn,
+        checkOut: checkOut,
+        actualCheckInAt: actualIn,
+        actualCheckOutAt: actualOut,
+      );
+      _invalidate(ref);
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Stay details updated')));
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not update stay: $e')));
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final bookings = ref.watch(activeBookingDetailsProvider);
@@ -306,6 +431,8 @@ class BookingsScreen extends ConsumerWidget {
                         booking: booking,
                         onCheckIn: () => _checkIn(context, ref, booking),
                         onCancel: () => _cancel(context, ref, booking),
+                        onEdit: () => _editStay(context, ref, booking),
+                        onDelete: () => _deleteEntry(context, ref, booking),
                       ),
                   ],
                   if (inHouse.isNotEmpty) ...[
@@ -320,6 +447,8 @@ class BookingsScreen extends ConsumerWidget {
                       _BookingCard(
                         booking: booking,
                         onOpenFolio: () => _openFolio(context, ref, booking),
+                        onEdit: () => _editStay(context, ref, booking),
+                        onDelete: () => _deleteEntry(context, ref, booking),
                       ),
                   ],
                 ],
@@ -349,6 +478,8 @@ class BookingsScreen extends ConsumerWidget {
                           _BookingCard(
                             booking: booking,
                             onReopen: () => _reopen(context, ref, booking),
+                            onEdit: () => _editStay(context, ref, booking),
+                            onDelete: () => _deleteEntry(context, ref, booking),
                           ),
                       ],
                     );
@@ -492,6 +623,8 @@ class _BookingCard extends StatelessWidget {
   final VoidCallback? onCancel;
   final VoidCallback? onOpenFolio;
   final VoidCallback? onReopen;
+  final VoidCallback? onEdit;
+  final VoidCallback? onDelete;
 
   const _BookingCard({
     required this.booking,
@@ -499,6 +632,8 @@ class _BookingCard extends StatelessWidget {
     this.onCancel,
     this.onOpenFolio,
     this.onReopen,
+    this.onEdit,
+    this.onDelete,
   });
 
   Map<String, dynamic> get _guest => booking['guest'] is Map
@@ -596,6 +731,14 @@ class _BookingCard extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               StatusPill(label: status.replaceAll('-', ' '), color: tone),
+              if (onEdit != null || onDelete != null)
+                PopupMenuButton<String>(
+                  onSelected: (v) { if (v=='edit') onEdit?.call(); if (v=='delete') onDelete?.call(); },
+                  itemBuilder: (c) => [
+                    if (onEdit != null) const PopupMenuItem(value: 'edit', child: Text('Edit / backdate')),
+                    if (onDelete != null) const PopupMenuItem(value: 'delete', child: Text('Delete entry')),
+                  ],
+                ),
             ],
           ),
           const SizedBox(height: 12),

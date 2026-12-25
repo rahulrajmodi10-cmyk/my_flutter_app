@@ -23,7 +23,7 @@ hotel, backed by **Supabase** for realtime multi-device entry.
 - **Expenses** (new): hotel-side spend by category with Cash/UPI/Card/Bank/Other payment-mode totals and filters
 - **Day Book**: auto-reconciled daily closing report with collections and expenses by payment mode, cash movement, receipt/expense lines and a shareable PDF. Open it from Dashboard → Day book or Reports → book icon.
 - **Cash handover to owner & GST switch**: each day records opening cash, counted closing cash, the amount handed to the owner and a note (previous closing is suggested as the next opening); the Day Book PDF includes the handover section. Admins can switch GST on/off (Day Book card or Settings) — when off, invoices are non-GST (zero tax, title `INVOICE`, “GST: Not applicable”).
-- **Bookings**: Dedicated list of upcoming reservations and in-house guests (from Dashboard → Bookings or the Room board app bar). Upcoming bookings can be checked in or cancelled; checked-in guests open their folio. Rooms with upcoming reservations show a **Reserved** badge on the room board, and duplicate-room errors include the existing booking dates. If check-out was done by mistake, **Recently checked out** → **Reopen stay** (or Room board → cleaning room → **Reopen last check-out**) puts the booking back to checked-in, marks the room occupied and reopens the folio for editing.
+- **Bookings**: Dedicated list of upcoming reservations and in-house guests (from Dashboard → Bookings or the Room board app bar). Upcoming bookings can be checked in or cancelled; checked-in guests open their folio. Rooms with upcoming reservations show a **Reserved** badge on the room board, and duplicate-room errors include the existing booking dates. If check-out was done by mistake, **Recently checked out** → **Reopen stay** (or Room board → cleaning room → **Reopen last check-out**) puts the booking back to checked-in, marks the room occupied and reopens the folio for editing. Supports **back-dated check-in/check-out (actual time)** for late entry, **editing/backdating** stay dates/times, **deleting mistaken entries**, and **room shift/transfer** (with reason/history recorded).
 - **Auto update**: checks the latest GitHub Release on startup (at most every 6 hours) and from Settings → About & updates. Android downloads the release APK, verifies its SHA-256 against the GitHub release asset `digest`, and opens the system installer; web reloads the app; Windows/desktop opens the release download. Prompts can be postponed per version.
 - Exit confirmation dialog, remember-me email on the login screen
 
@@ -49,6 +49,10 @@ hotel, backed by **Supabase** for realtime multi-device entry.
      `property.gst_applicable` + the `cash_handover` table (daily opening /
      closing cash and handover to owner). Needed for the cash handover card
      and the GST on/off switch to save.
+   - [`supabase/13_backdate_shift_delete.sql`](supabase/13_backdate_shift_delete.sql) —
+     back-dated actual check-in/out times, room-shift history table, and
+     safe `shift_booking_room` / `delete_booking_entry` RPCs (required for
+     backdate/edit/delete/room-shift features).
 
    If room deletion is blocked on an existing database, re-run
    `security_fixes.sql`: it installs the admin-only `DELETE` policy on `room`.

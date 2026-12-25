@@ -135,6 +135,11 @@ class DbService {
             .toList(),
   );
 
+  Future<List<Room>> rooms() async {
+    final rows = await _client.from('room').select().order('number');
+    return rows.map(Room.fromJson).toList();
+  }
+
   Future<List<RoomCategory>> roomCategories() async {
     final rows = await _client
         .from('room_category')
@@ -285,7 +290,8 @@ class DbService {
     final rows = await _client
         .from('booking')
         .select(
-          'id, guest_id, room_id, check_in, check_out, adults, children, '
+          'id, guest_id, room_id, check_in, check_out, actual_check_in_at, actual_check_out_at, '
+          'shifted_from_room_id, shift_note, adults, children, '
           'rate, advance, source, status, '
           'room!inner(number), guest!inner(name, phone)',
         )
@@ -433,6 +439,50 @@ class DbService {
   Future<void> setBookingStatus(String bookingId, String status) =>
       _client.from('booking').update({'status': status}).eq('id', bookingId);
 
+  Future<void> updateBookingStay(
+    String bookingId, {
+    DateTime? checkIn,
+    DateTime? checkOut,
+    DateTime? actualCheckInAt,
+    bool clearActualCheckInAt = false,
+    DateTime? actualCheckOutAt,
+    bool clearActualCheckOutAt = false,
+  }) async {
+    final fields = <String, dynamic>{};
+    if (checkIn != null) fields['check_in'] = _dateIso(checkIn);
+    if (checkOut != null) fields['check_out'] = _dateIso(checkOut);
+    if (actualCheckInAt != null) {
+      fields['actual_check_in_at'] = actualCheckInAt.toUtc().toIso8601String();
+    } else if (clearActualCheckInAt) {
+      fields['actual_check_in_at'] = null;
+    }
+    if (actualCheckOutAt != null) {
+      fields['actual_check_out_at'] = actualCheckOutAt.toUtc().toIso8601String();
+    } else if (clearActualCheckOutAt) {
+      fields['actual_check_out_at'] = null;
+    }
+    if (fields.isEmpty) return;
+    await _client.from('booking').update(fields).eq('id', bookingId);
+  }
+
+  Future<void> shiftBookingRoom(
+    String bookingId, {
+    required String toRoomId,
+    String? reason,
+    String markOldRoom = 'available',
+  }) async {
+    await _client.rpc('shift_booking_room', params: {
+      'p_booking_id': bookingId,
+      'p_to_room_id': toRoomId,
+      'p_reason': reason,
+      'p_mark_old_room': markOldRoom,
+    });
+  }
+
+  Future<void> deleteBookingEntry(String bookingId) async {
+    await _client.rpc('delete_booking_entry', params: {'p_booking_id': bookingId});
+  }
+
   /// Undo a mistaken check-out: booking -> checked-in, room -> occupied and
   /// the folio -> open (editable again). Refuses when another active booking
   /// already occupies the room or overlaps these dates, so the DB exclusion
@@ -538,15 +588,19 @@ class DbService {
 
   /// Check-in flow: booking -> checked-in, room -> occupied, folio opened,
   /// and any advance is posted as the first payment (idempotent).
-  Future<void> checkInBooking(String bookingId) async {
+  Future<void> checkInBooking(String bookingId, {DateTime? actualCheckInAt}) async {
     final row = await _client
         .from('booking')
         .select()
         .eq('id', bookingId)
         .single();
+    final update = <String, dynamic>{'status': 'checked-in'};
+    if (actualCheckInAt != null) {
+      update['actual_check_in_at'] = actualCheckInAt.toUtc().toIso8601String();
+    }
     await _client
         .from('booking')
-        .update({'status': 'checked-in'})
+        .update(update)
         .eq('id', bookingId);
     await setRoomStatus(row['room_id'] as String, 'occupied');
     var folio = await folioForBooking(bookingId);

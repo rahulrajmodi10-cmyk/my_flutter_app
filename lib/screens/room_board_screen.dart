@@ -128,6 +128,13 @@ class RoomBoardScreen extends ConsumerWidget {
                   title: const Text('Open folio / check-out'),
                   onTap: () => Navigator.pop(c, 'folio'),
                 ),
+              if (item.room.status == 'occupied' && pending != null)
+                ListTile(
+                  leading: const Icon(Icons.swap_horiz_rounded, color: AppColors.info),
+                  title: const Text('Shift room'),
+                  subtitle: const Text('Move guest to another room (records reason)'),
+                  onTap: () => Navigator.pop(c, 'shift'),
+                ),
               if (lastCheckout != null)
                 ListTile(
                   leading: const Icon(
@@ -273,6 +280,58 @@ class RoomBoardScreen extends ConsumerWidget {
               context,
             ).showSnackBar(SnackBar(content: Text('Could not open folio: $e')));
           }
+        }
+      case 'shift':
+        final allRooms = await db.rooms();
+        final candidates = allRooms.where((r) => r.id != item.room.id && r.status != 'occupied' && r.status != 'maintenance').toList();
+        if (!context.mounted) return;
+        if (candidates.isEmpty) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('No available room to shift to')));
+          return;
+        }
+        String? toRoomId = candidates.first.id;
+        String oldRoomStatus = 'available';
+        final reason = TextEditingController();
+        final ok = await showDialog<bool>(context: context, builder: (c) => StatefulBuilder(builder: (c, setD) => AlertDialog(
+          title: const Text('Shift room'),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            DropdownButtonFormField<String>(
+              initialValue: toRoomId,
+              decoration: const InputDecoration(labelText: 'Move to room'),
+              items: [for (final r in candidates) DropdownMenuItem(value: r.id, child: Text('Room ${r.number} (${r.status})'))],
+              onChanged: (v) => setD(() => toRoomId = v),
+            ),
+            const SizedBox(height: 10),
+            DropdownButtonFormField<String>(
+              initialValue: oldRoomStatus,
+              decoration: const InputDecoration(labelText: 'Mark old room as'),
+              items: const [
+                DropdownMenuItem(value: 'available', child: Text('Available')),
+                DropdownMenuItem(value: 'cleaning', child: Text('Needs cleaning')),
+                DropdownMenuItem(value: 'maintenance', child: Text('Maintenance')),
+                DropdownMenuItem(value: 'blocked', child: Text('Blocked / issue')),
+              ],
+              onChanged: (v) => setD(() => oldRoomStatus = v ?? 'available'),
+            ),
+            const SizedBox(height: 10),
+            TextField(controller: reason, decoration: const InputDecoration(labelText: 'Reason (e.g. AC issue)'), maxLines: 2),
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Shift')),
+          ],
+        )));
+        final reasonText = reason.text.trim();
+        reason.dispose();
+        if (ok != true || toRoomId == null) return;
+        try {
+          await db.shiftBookingRoom(pending!['id'] as String, toRoomId: toRoomId!, reason: reasonText, markOldRoom: oldRoomStatus);
+          ref.invalidate(activeBookingsProvider);
+          ref.invalidate(activeBookingDetailsProvider);
+          ref.invalidate(roomsProvider);
+          if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Room shifted and recorded')));
+        } catch (e) {
+          if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not shift room: $e')));
         }
       default:
         const allowed = {'available', 'cleaning', 'maintenance', 'blocked'};

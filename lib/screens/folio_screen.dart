@@ -788,24 +788,29 @@ class _FolioScreenState extends ConsumerState<FolioScreen> {
         return;
       }
       if (!mounted) return;
+      DateTime actualOut = DateTime.now();
       final confirm = await showDialog<bool>(
         context: context,
-        builder: (c) => AlertDialog(
+        builder: (c) => StatefulBuilder(builder: (c, setD) => AlertDialog(
           title: const Text('Check out?'),
-          content: const Text(
-            'Close the folio and check out this guest? The room will be marked for cleaning.',
-          ),
+          content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('Close the folio and check out this guest? The room will be marked for cleaning.'),
+            const SizedBox(height: 12),
+            ListTile(contentPadding: EdgeInsets.zero, title: const Text('Actual check-out time'), subtitle: Text(DateFormat('d MMM yyyy, hh:mm a').format(actualOut)),
+              trailing: TextButton(child: const Text('Change'), onPressed: () async {
+                final d = await showDatePicker(context: c, initialDate: actualOut, firstDate: DateTime(2020), lastDate: DateTime.now().add(const Duration(days: 365)));
+                if (d == null || !c.mounted) return;
+                final t = await showTimePicker(context: c, initialTime: TimeOfDay.fromDateTime(actualOut));
+                if (t == null) return;
+                setD(() => actualOut = DateTime(d.year,d.month,d.day,t.hour,t.minute));
+              })), 
+            const Text('Use back date/time if you are entering this later.', style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
+          ]),
           actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(c, false),
-              child: const Text('Cancel'),
-            ),
-            ElevatedButton(
-              onPressed: () => Navigator.pop(c, true),
-              child: const Text('Check out'),
-            ),
+            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+            ElevatedButton(onPressed: () => Navigator.pop(c, true), child: const Text('Check out')),
           ],
-        ),
+        )),
       );
       if (confirm != true || !mounted) return;
 
@@ -816,6 +821,7 @@ class _FolioScreenState extends ConsumerState<FolioScreen> {
           .eq('id', bookingId)
           .single();
       await db.setBookingStatus(bookingId, 'checked-out');
+      await db.updateBookingStay(bookingId, actualCheckOutAt: actualOut);
       await db.setRoomStatus(roomRow['room_id'] as String, 'cleaning');
       await db.client
           .from('folio')
