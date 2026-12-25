@@ -5,16 +5,18 @@ class AppColors {
   static const navy = Color(0xFF0F1B2D);
   static const navyLight = Color(0xFF1E2E4A);
   static const gold = Color(0xFFC8A45D);
+  /// Darker gold for text/icons on light surfaces (WCAG AA contrast).
+  static const goldInk = Color(0xFF8A6420);
   static const goldSoft = Color(0xFFF3E7CC);
   static const cream = Color(0xFFF5F1EA);
   static const surface = Color(0xFFFFFFFF);
-  static const textMuted = Color(0xFF6B7280);
+  static const textMuted = Color(0xFF5C6675);
   static const border = Color(0xFFE6E0D4);
   static const success = Color(0xFF2E7D32);
-  static const warning = Color(0xFFE8930C);
+  static const warning = Color(0xFFB45309);
   static const danger = Color(0xFFB3261E);
   static const info = Color(0xFF1565C0);
-  static const cleaning = Color(0xFFE8930C);
+  static const cleaning = Color(0xFFB45309);
 }
 
 class AppTheme {

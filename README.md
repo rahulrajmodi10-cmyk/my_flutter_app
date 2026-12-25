@@ -53,6 +53,10 @@ hotel, backed by **Supabase** for realtime multi-device entry.
      back-dated actual check-in/out times, room-shift history table, and
      safe `shift_booking_room` / `delete_booking_entry` RPCs (required for
      backdate/edit/delete/room-shift features).
+   - [`supabase/14_admin_delete_guard.sql`](supabase/14_admin_delete_guard.sql) —
+     restricts `delete_booking_entry` to admins (deleting a booking also
+     deletes its folio, charges, payments and invoice). Run this after
+     migration 13 on existing databases.
 
    If room deletion is blocked on an existing database, re-run
    `security_fixes.sql`: it installs the admin-only `DELETE` policy on `room`.

@@ -334,12 +334,6 @@ class _FolioScreenState extends ConsumerState<FolioScreen> {
                   const SizedBox(height: 12),
                 ],
                 FilledButton.icon(
-                  onPressed: actionsDisabled ? null : () => _guarded(_addExtra),
-                  icon: const Icon(Icons.add_shopping_cart_rounded),
-                  label: const Text('Add extra'),
-                ),
-                const SizedBox(height: 10),
-                FilledButton.icon(
                   onPressed: actionsDisabled
                       ? null
                       : () => _guarded(_addPayment),
@@ -349,6 +343,12 @@ class _FolioScreenState extends ConsumerState<FolioScreen> {
                   ),
                   icon: const Icon(Icons.payments_rounded),
                   label: const Text('Take payment'),
+                ),
+                const SizedBox(height: 10),
+                FilledButton.icon(
+                  onPressed: actionsDisabled ? null : () => _guarded(_addExtra),
+                  icon: const Icon(Icons.add_shopping_cart_rounded),
+                  label: const Text('Add extra'),
                 ),
                 const SizedBox(height: 10),
                 OutlinedButton.icon(

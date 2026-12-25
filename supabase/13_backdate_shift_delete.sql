@@ -42,10 +42,8 @@ drop trigger if exists audit_room_shift on room_shift;
 create trigger audit_room_shift after insert or update or delete on room_shift
 for each row execute function log_audit();
 
--- Allow staff to delete bookings/folios/charges/payments/invoices when needed
--- (e.g. mistaken entry). Existing "for all using is_staff()" policies already
--- permit delete; these explicit policies make intent clear and are harmless.
--- (No-op if p already covers delete.)
+-- Deleting a booking removes its folio, charges, payments and invoice, so
+-- only admins may call delete_booking_entry() (see the function below).
 
 -- Atomic room shift: moves an active booking to a new room, updates room
 -- statuses, and records the shift. Fails if target room has a conflicting
@@ -145,8 +143,8 @@ declare
   v_folio_id uuid;
   v_has_other_active boolean;
 begin
-  if not public.is_staff() then
-    raise exception 'Not authorized' using errcode = 'insufficient_privilege';
+  if not public.is_admin() then
+    raise exception 'Only admins can delete booking entries' using errcode = 'insufficient_privilege';
   end if;
 
   select * into v_booking from booking where id = p_booking_id for update;

@@ -115,8 +115,8 @@ class RoomsAdminScreen extends ConsumerWidget {
                           padding: const EdgeInsets.symmetric(horizontal: 16),
                           gridDelegate:
                               const SliverGridDelegateWithMaxCrossAxisExtent(
-                            maxCrossAxisExtent: 132,
-                            childAspectRatio: 0.82,
+                            maxCrossAxisExtent: 144,
+                            childAspectRatio: 0.86,
                             crossAxisSpacing: 10,
                             mainAxisSpacing: 10,
                           ),

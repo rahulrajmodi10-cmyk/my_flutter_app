@@ -404,7 +404,7 @@ class DbService {
     if (msg.contains('row-level security') ||
         msg.contains('permission denied') ||
         msg.contains('policy') && msg.contains('delete')) {
-      return 'Supabase is blocking the delete. Run 10_security_fixes.sql once '
+      return 'Supabase is blocking the delete. Run security_fixes.sql once '
           'in the SQL editor to enable the admin DELETE policy.';
     }
     if (msg.contains('foreign key') || msg.contains('still referenced')) {

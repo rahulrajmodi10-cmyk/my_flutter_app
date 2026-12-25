@@ -9,26 +9,46 @@ import '../utils/time_format.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ui_kit.dart';
 
-class PaymentsScreen extends ConsumerWidget {
+class PaymentsScreen extends ConsumerStatefulWidget {
   const PaymentsScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<PaymentsScreen> createState() => _PaymentsState();
+}
+
+class _PaymentsState extends ConsumerState<PaymentsScreen> {
+  int _version = 0;
+
+  void _refresh() => setState(() => _version++);
+
+  @override
+  Widget build(BuildContext context) {
+    final ref = this.ref;
     final db = ref.watch(dbProvider);
     final use24Async = ref.watch(timeFormatProvider);
     final use24 = use24Async.asData?.value ?? false;
     final inr = NumberFormat.currency(locale: 'en_IN', symbol: '₹');
     return Scaffold(
-      appBar: AppBar(title: const Text('Payments & receipts')),
+      appBar: AppBar(
+        title: const Text('Payments & receipts'),
+        actions: [
+          IconButton(
+            tooltip: 'Refresh',
+            onPressed: _refresh,
+            icon: const Icon(Icons.refresh_rounded),
+          ),
+        ],
+      ),
       body: FutureBuilder(
+        key: ValueKey<int>(_version),
         future: db.client
             .from('payment')
             .select()
             .order('paid_at', ascending: false)
-            .limit(200),
+            .limit(500),
         builder: (context, snap) {
           if (snap.hasError) {
-            return AppErrorState(message: '${snap.error}');
+            return AppErrorState(message: '${snap.error}', onRetry: _refresh);
           }
           if (!snap.hasData) {
             return const AppLoading(label: 'Loading payments…');

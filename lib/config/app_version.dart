@@ -6,6 +6,6 @@
 class AppInfo {
   static const String version = String.fromEnvironment(
     'APP_VERSION',
-    defaultValue: '1.0.8',
+    defaultValue: '1.0.9',
   );
 }

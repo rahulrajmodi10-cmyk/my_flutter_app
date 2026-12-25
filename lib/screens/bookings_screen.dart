@@ -11,8 +11,11 @@ import '../widgets/ui_kit.dart';
 /// Active reservations and in-house stays. Upcoming ('booked') rows can be
 /// checked in or cancelled here; checked-in rows open their folio; recently
 /// checked-out stays can be reopened to undo a mistaken check-out.
-class BookingsScreen extends ConsumerWidget {
+class BookingsScreen extends ConsumerStatefulWidget {
   const BookingsScreen({super.key});
+
+  @override
+  ConsumerState<BookingsScreen> createState() => _BookingsState();
 
   static Map<String, dynamic> _map(Object? value) => value is Map
       ? Map<String, dynamic>.from(value)
@@ -339,10 +342,35 @@ class BookingsScreen extends ConsumerWidget {
     }
   }
 
+}
+
+class _BookingsState extends ConsumerState<BookingsScreen> {
+  final _searchController = TextEditingController();
+  String _query = '';
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ref = this.ref;
     final bookings = ref.watch(activeBookingDetailsProvider);
     final recent = ref.watch(recentCheckoutsProvider);
+    final staff = ref.watch(staffProvider);
+    final isAdmin = staff.asData?.value?.isAdmin ?? false;
+    final query = _query.trim().toLowerCase();
+
+    bool matchesQuery(Map<String, dynamic> booking) {
+      if (query.isEmpty) return true;
+      final guest = BookingsScreen._map(booking['guest']);
+      final room = BookingsScreen._map(booking['room']);
+      return (guest['name'] ?? '').toString().toLowerCase().contains(query) ||
+          (guest['phone'] ?? '').toString().toLowerCase().contains(query) ||
+          (room['number'] ?? '').toString().toLowerCase().contains(query);
+    }
     return Scaffold(
       appBar: AppBar(
         title: const Text('Bookings'),
@@ -354,16 +382,28 @@ class BookingsScreen extends ConsumerWidget {
           ),
           IconButton(
             tooltip: 'Refresh',
-            onPressed: () => _invalidate(ref),
+            onPressed: () => widget._invalidate(ref),
             icon: const Icon(Icons.refresh_rounded),
           ),
         ],
       ),
-      body: bookings.when(
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+            child: AppSearchField(
+              controller: _searchController,
+              hint: 'Search by guest, phone or room…',
+              onChanged: (v) => setState(() => _query = v),
+            ),
+          ),
+          Expanded(
+            child: bookings.when(
         data: (list) {
           final reserved =
               list
                   .where((b) => (b['status'] ?? '').toString() == 'booked')
+                  .where(matchesQuery)
                   .toList()
                 ..sort(
                   (a, b) => (a['check_in'] ?? '').toString().compareTo(
@@ -372,10 +412,11 @@ class BookingsScreen extends ConsumerWidget {
                 );
           final inHouse = list
               .where((b) => (b['status'] ?? '').toString() == 'checked-in')
+              .where(matchesQuery)
               .toList();
 
           return RefreshIndicator(
-            onRefresh: () => _refresh(ref),
+            onRefresh: () => widget._refresh(ref),
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
               children: [
@@ -429,10 +470,12 @@ class BookingsScreen extends ConsumerWidget {
                     for (final booking in reserved)
                       _BookingCard(
                         booking: booking,
-                        onCheckIn: () => _checkIn(context, ref, booking),
-                        onCancel: () => _cancel(context, ref, booking),
-                        onEdit: () => _editStay(context, ref, booking),
-                        onDelete: () => _deleteEntry(context, ref, booking),
+                        onCheckIn: () => widget._checkIn(context, ref, booking),
+                        onCancel: () => widget._cancel(context, ref, booking),
+                        onEdit: () => widget._editStay(context, ref, booking),
+                        onDelete: isAdmin
+                            ? () => widget._deleteEntry(context, ref, booking)
+                            : null,
                       ),
                   ],
                   if (inHouse.isNotEmpty) ...[
@@ -446,14 +489,17 @@ class BookingsScreen extends ConsumerWidget {
                     for (final booking in inHouse)
                       _BookingCard(
                         booking: booking,
-                        onOpenFolio: () => _openFolio(context, ref, booking),
-                        onEdit: () => _editStay(context, ref, booking),
-                        onDelete: () => _deleteEntry(context, ref, booking),
+                        onOpenFolio: () => widget._openFolio(context, ref, booking),
+                        onEdit: () => widget._editStay(context, ref, booking),
+                        onDelete: isAdmin
+                            ? () => widget._deleteEntry(context, ref, booking)
+                            : null,
                       ),
                   ],
                 ],
                 recent.when(
                   data: (checkouts) {
+                    checkouts = checkouts.where(matchesQuery).toList();
                     if (checkouts.isEmpty) return const SizedBox.shrink();
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -477,9 +523,11 @@ class BookingsScreen extends ConsumerWidget {
                         for (final booking in checkouts)
                           _BookingCard(
                             booking: booking,
-                            onReopen: () => _reopen(context, ref, booking),
-                            onEdit: () => _editStay(context, ref, booking),
-                            onDelete: () => _deleteEntry(context, ref, booking),
+                            onReopen: () => widget._reopen(context, ref, booking),
+                            onEdit: () => widget._editStay(context, ref, booking),
+                            onDelete: isAdmin
+                                ? () => widget._deleteEntry(context, ref, booking)
+                                : null,
                           ),
                       ],
                     );
@@ -502,7 +550,10 @@ class BookingsScreen extends ConsumerWidget {
         },
         loading: () => const AppLoading(label: 'Loading bookings…'),
         error: (e, _) =>
-            AppErrorState(message: '$e', onRetry: () => _invalidate(ref)),
+            AppErrorState(message: '$e', onRetry: () => widget._invalidate(ref)),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -787,7 +838,7 @@ class _BookingCard extends StatelessWidget {
                   onPressed: onCheckIn,
                   style: FilledButton.styleFrom(
                     backgroundColor: AppColors.success,
-                    minimumSize: const Size(0, 38),
+                    minimumSize: const Size(0, 48),
                     padding: const EdgeInsets.symmetric(horizontal: 14),
                   ),
                   icon: const Icon(Icons.login_rounded, size: 17),
@@ -800,7 +851,7 @@ class _BookingCard extends StatelessWidget {
                     side: BorderSide(
                       color: AppColors.danger.withValues(alpha: 0.4),
                     ),
-                    minimumSize: const Size(0, 38),
+                    minimumSize: const Size(0, 48),
                     padding: const EdgeInsets.symmetric(horizontal: 14),
                   ),
                   icon: const Icon(Icons.close_rounded, size: 17),
@@ -813,7 +864,7 @@ class _BookingCard extends StatelessWidget {
             FilledButton.icon(
               onPressed: onOpenFolio,
               style: FilledButton.styleFrom(
-                minimumSize: const Size(0, 38),
+                minimumSize: const Size(0, 48),
                 padding: const EdgeInsets.symmetric(horizontal: 14),
               ),
               icon: const Icon(Icons.receipt_long_rounded, size: 17),
@@ -825,7 +876,7 @@ class _BookingCard extends StatelessWidget {
               onPressed: onReopen,
               style: FilledButton.styleFrom(
                 backgroundColor: AppColors.navy,
-                minimumSize: const Size(0, 38),
+                minimumSize: const Size(0, 48),
                 padding: const EdgeInsets.symmetric(horizontal: 14),
               ),
               icon: const Icon(Icons.undo_rounded, size: 17),

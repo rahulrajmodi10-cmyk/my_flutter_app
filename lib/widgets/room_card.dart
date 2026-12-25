@@ -75,11 +75,11 @@ class RoomCard extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Container(
-                        width: 34,
-                        height: 34,
+                        width: 32,
+                        height: 32,
                         decoration: BoxDecoration(
                           color: color.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(11),
+                          borderRadius: BorderRadius.circular(10),
                         ),
                         child: Icon(
                           statusIcon(effectiveStatus),
@@ -87,11 +87,11 @@ class RoomCard extends StatelessWidget {
                           size: 18,
                         ),
                       ),
-                      const SizedBox(height: 6),
+                      const SizedBox(height: 5),
                       Text(
                         item.room.number,
                         style: const TextStyle(
-                          fontSize: 22,
+                          fontSize: 21,
                           fontWeight: FontWeight.w800,
                           color: AppColors.navy,
                           height: 1.05,
@@ -100,13 +100,15 @@ class RoomCard extends StatelessWidget {
                       const SizedBox(height: 2),
                       Text(
                         item.category.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                          fontSize: 10.5,
+                          fontSize: 11.5,
                           fontWeight: FontWeight.w500,
                           color: AppColors.textMuted,
                         ),
                       ),
-                      const SizedBox(height: 6),
+                      const SizedBox(height: 5),
                       Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 8,
@@ -120,18 +122,18 @@ class RoomCard extends StatelessWidget {
                           statusLabel(effectiveStatus).toUpperCase(),
                           style: TextStyle(
                             color: color,
-                            fontSize: 9,
+                            fontSize: 11,
                             fontWeight: FontWeight.w800,
-                            letterSpacing: 0.4,
+                            letterSpacing: 0.2,
                           ),
                         ),
                       ),
-                      const SizedBox(height: 5),
+                      const SizedBox(height: 4),
                       Text(
                         '₹$price/night',
                         style: const TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w600,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
                           color: AppColors.navyLight,
                         ),
                       ),

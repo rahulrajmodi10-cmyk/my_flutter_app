@@ -217,12 +217,103 @@ class StatusPill extends StatelessWidget {
             label,
             style: TextStyle(
               color: color,
-              fontSize: 11,
+              fontSize: 12,
               fontWeight: FontWeight.w800,
-              letterSpacing: 0.3,
+              letterSpacing: 0.2,
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Consistent search box shared across list screens.
+class AppSearchField extends StatelessWidget {
+  final TextEditingController controller;
+  final String hint;
+  final ValueChanged<String> onChanged;
+
+  const AppSearchField({
+    super.key,
+    required this.controller,
+    required this.hint,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return TextField(
+      controller: controller,
+      onChanged: onChanged,
+      textInputAction: TextInputAction.search,
+      decoration: InputDecoration(
+        hintText: hint,
+        prefixIcon: const Icon(Icons.search_rounded, size: 21),
+        suffixIcon: controller.text.isEmpty
+            ? null
+            : IconButton(
+                tooltip: 'Clear search',
+                icon: const Icon(Icons.close_rounded, size: 18),
+                onPressed: () {
+                  controller.clear();
+                  onChanged('');
+                },
+              ),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 14,
+          vertical: 12,
+        ),
+      ),
+    );
+  }
+}
+
+/// Horizontal filter chips for status / category filtering.
+class AppFilterChips extends StatelessWidget {
+  final List<String> options;
+  final String selected;
+  final ValueChanged<String> onSelected;
+  final String Function(String) label;
+
+  const AppFilterChips({
+    super.key,
+    required this.options,
+    required this.selected,
+    required this.onSelected,
+    this.label = _identity,
+  });
+
+  static String _identity(String value) => value;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 38,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: options.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 8),
+        itemBuilder: (c, i) {
+          final option = options[i];
+          final active = option == selected;
+          return ChoiceChip(
+            label: Text(label(option)),
+            selected: active,
+            showCheckmark: false,
+            onSelected: (_) => onSelected(option),
+            selectedColor: AppColors.goldSoft,
+            backgroundColor: Colors.white,
+            side: BorderSide(
+              color: active ? AppColors.gold : AppColors.border,
+            ),
+            labelStyle: TextStyle(
+              fontSize: 12.5,
+              fontWeight: active ? FontWeight.w800 : FontWeight.w600,
+              color: active ? AppColors.navy : AppColors.textMuted,
+            ),
+          );
+        },
       ),
     );
   }

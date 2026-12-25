@@ -9,10 +9,13 @@ import '../widgets/room_card.dart';
 import '../widgets/ui_kit.dart';
 
 /// Live room board — realtime across all signed-in devices.
-class RoomBoardScreen extends ConsumerWidget {
+class RoomBoardScreen extends ConsumerStatefulWidget {
   const RoomBoardScreen({super.key});
 
-  Future<void> _onRoomTap(
+  @override
+  ConsumerState<RoomBoardScreen> createState() => _RoomBoardState();
+
+  static Future<void> _onRoomTap(
     BuildContext context,
     WidgetRef ref,
     RoomWithCategory item,
@@ -357,8 +360,22 @@ class RoomBoardScreen extends ConsumerWidget {
     }
   }
 
+}
+
+class _RoomBoardState extends ConsumerState<RoomBoardScreen> {
+  final _searchController = TextEditingController();
+  String _query = '';
+  String _statusFilter = 'all';
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ref = this.ref;
     final board = ref.watch(roomBoardProvider);
     final activeBookings =
         ref.watch(activeBookingsProvider).asData?.value ?? const [];
@@ -390,8 +407,20 @@ class RoomBoardScreen extends ConsumerWidget {
       ),
       body: board.when(
         data: (rooms) {
+          final query = _query.trim().toLowerCase();
+          final filtered = rooms.where((r) {
+            final isReserved = r.room.status == 'available' &&
+                reservedRoomIds.contains(r.room.id);
+            final effectiveStatus = isReserved ? 'reserved' : r.room.status;
+            final matchesStatus = _statusFilter == 'all' ||
+                effectiveStatus == _statusFilter;
+            final matchesQuery = query.isEmpty ||
+                r.room.number.toLowerCase().contains(query) ||
+                r.category.name.toLowerCase().contains(query);
+            return matchesStatus && matchesQuery;
+          }).toList();
           final byFloor = <int, List<RoomWithCategory>>{};
-          for (final r in rooms) {
+          for (final r in filtered) {
             (byFloor[r.room.floor] ??= []).add(r);
           }
           final floors = byFloor.keys.toList()..sort();
@@ -414,6 +443,27 @@ class RoomBoardScreen extends ConsumerWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        AppSearchField(
+                          controller: _searchController,
+                          hint: 'Search room or category…',
+                          onChanged: (v) => setState(() => _query = v),
+                        ),
+                        const SizedBox(height: 10),
+                        AppFilterChips(
+                          options: const [
+                            'all',
+                            'available',
+                            'occupied',
+                            'reserved',
+                            'cleaning',
+                            'maintenance',
+                            'blocked',
+                          ],
+                          selected: _statusFilter,
+                          onSelected: (v) => setState(() => _statusFilter = v),
+                          label: (v) => v == 'all' ? 'All' : statusLabel(v),
+                        ),
+                        const SizedBox(height: 12),
                         Container(
                           padding: const EdgeInsets.all(16),
                           decoration: BoxDecoration(
@@ -510,8 +560,8 @@ class RoomBoardScreen extends ConsumerWidget {
                     sliver: SliverGrid(
                       gridDelegate:
                           const SliverGridDelegateWithMaxCrossAxisExtent(
-                            maxCrossAxisExtent: 132,
-                            childAspectRatio: 0.82,
+                            maxCrossAxisExtent: 144,
+                            childAspectRatio: 0.86,
                             crossAxisSpacing: 10,
                             mainAxisSpacing: 10,
                           ),
@@ -521,13 +571,29 @@ class RoomBoardScreen extends ConsumerWidget {
                           reserved: reservedRoomIds.contains(
                             byFloor[f]![i].room.id,
                           ),
-                          onTap: () => _onRoomTap(context, ref, byFloor[f]![i]),
+                          onTap: () => RoomBoardScreen._onRoomTap(
+                            context,
+                            ref,
+                            byFloor[f]![i],
+                          ),
                         ),
                         childCount: byFloor[f]!.length,
                       ),
                     ),
                   ),
                 ],
+                if (filtered.isEmpty)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 40, 16, 32),
+                      child: AppEmptyState(
+                        icon: Icons.search_off_rounded,
+                        title: 'No rooms match',
+                        message:
+                            'Try a different room number or category, or clear the status filter.',
+                      ),
+                    ),
+                  ),
                 const SliverToBoxAdapter(child: SizedBox(height: 28)),
               ],
             ),

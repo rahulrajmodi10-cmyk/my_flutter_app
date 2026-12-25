@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../providers/auth_provider.dart';
+import '../providers/property_provider.dart';
 import '../providers/rooms_provider.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ui_kit.dart';
@@ -19,16 +20,17 @@ class DashboardScreen extends ConsumerWidget {
     final guestCount = ref.watch(guestCountProvider);
     final inHouse = ref.watch(inHouseCountProvider);
 
+    final propertyName = ref.watch(propertyNameProvider).asData?.value;
     final staffData = staff.asData?.value;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Column(
+        title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              'Golden Palace',
+              propertyName ?? 'Golden Palace',
               style: TextStyle(
                 fontSize: 20,
                 fontWeight: FontWeight.w800,
@@ -172,7 +174,7 @@ class DashboardScreen extends ConsumerWidget {
                             label: "Today's arrivals",
                             value: todaysIn,
                             icon: Icons.flight_land_rounded,
-                            accent: AppColors.gold,
+                            accent: AppColors.goldInk,
                             onTap: () => context.push('/dashboard/bookings'),
                           ),
                           _DashboardStat(
@@ -439,7 +441,7 @@ class _QuickActions extends StatelessWidget {
       _QuickAction(
         label: 'New booking',
         icon: Icons.add_box_outlined,
-        color: AppColors.gold,
+        color: AppColors.goldInk,
         onTap: onNewBooking,
       ),
       _QuickAction(
@@ -475,7 +477,7 @@ class _QuickActions extends StatelessWidget {
       _QuickAction(
         label: 'Day book',
         icon: Icons.menu_book_rounded,
-        color: AppColors.gold,
+        color: AppColors.goldInk,
         onTap: onDayBook,
       ),
       _QuickAction(
@@ -496,7 +498,7 @@ class _QuickActions extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
-        final columns = width >= 720 ? 3 : 2;
+        final columns = width >= 940 ? 3 : (width >= 620 ? 2 : 1);
         final itemWidth = (width - (columns - 1) * 12) / columns;
         return Wrap(
           spacing: 12,
@@ -539,6 +541,7 @@ class _QuickActions extends StatelessWidget {
                           const Icon(
                             Icons.chevron_right_rounded,
                             color: AppColors.textMuted,
+                            size: 20,
                           ),
                         ],
                       ),

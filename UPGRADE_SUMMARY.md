@@ -30,7 +30,7 @@
 6. **Fixed room editing/deletion (new)**.
    - Rooms can now be edited: number, floor and category (Settings → Rooms & categories → room → Edit room details).
    - Delete now pre-checks booking history and gives actionable errors instead of a raw Supabase message.
-   - Added the admin `DELETE` policy to `schema.sql` for fresh installs; existing databases must re-run `10_security_fixes.sql`.
+   - Added the admin `DELETE` policy to `schema.sql` for fresh installs; existing databases must re-run `security_fixes.sql`.
    - SQL bundle regenerated with the updated `1_schema.sql` / `all.sql`.
 
 7. **Fixed Android release build on ARM host**.
@@ -67,7 +67,7 @@
 ## Verification & artifacts
 
 - `flutter analyze`: clean.
-- `flutter test`: 45 tests passing (including Day Book reconciliation, PDF report, cash handover and auto update).
+- `flutter test`: 47 tests passing (including Day Book reconciliation, PDF report, cash handover and auto update).
 - **APK (release, arm64-only)**: `Download/gphms-android.apk` / `dist/android/gphms-android.apk` — built with Supabase URL/anon key baked in.
 - **Web (release)**: `Download/gphms-web` / `Download/gphms-web.zip` — rebuilt with the new feature.
 - **Windows (release)**: `Download/gphms-release/gphms-windows.zip` — built on GitHub Actions Windows runner; local Linux host cannot build Windows.
