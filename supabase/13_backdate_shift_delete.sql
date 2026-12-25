@@ -4,11 +4,18 @@
 -- Run once in Supabase SQL editor. Safe to re-run.
 -- ---------------------------------------------------------------------------
 
+-- NOTE: shifted_from_room_id deliberately has NO foreign key to room.
+-- A second booking -> room FK makes every PostgREST embed of `room` ambiguous
+-- (PGRST201), breaking Day Book, Reports, Bookings, etc. Shift history keeps
+-- full FK integrity in `room_shift` below.
 alter table booking
   add column if not exists actual_check_in_at timestamptz,
   add column if not exists actual_check_out_at timestamptz,
-  add column if not exists shifted_from_room_id uuid references room(id),
+  add column if not exists shifted_from_room_id uuid,
   add column if not exists shift_note text;
+
+-- Remove the extra FK on databases where an earlier run of this script added it.
+alter table booking drop constraint if exists booking_shifted_from_room_id_fkey;
 
 -- Room-shift history (records every move; booking row keeps latest shift info).
 create table if not exists room_shift (
@@ -174,6 +181,9 @@ end;
 $$;
 
 grant execute on function delete_booking_entry(uuid) to authenticated;
+
+-- Ensure PostgREST picks up the dropped FK immediately.
+notify pgrst, 'reload schema';
 
 -- Verification
 select 'booking.actual_check_in_at' as check, count(*)::text

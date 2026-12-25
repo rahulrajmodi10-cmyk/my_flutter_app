@@ -293,7 +293,7 @@ class DbService {
           'id, guest_id, room_id, check_in, check_out, actual_check_in_at, actual_check_out_at, '
           'shifted_from_room_id, shift_note, adults, children, '
           'rate, advance, source, status, '
-          'room!inner(number), guest!inner(name, phone)',
+          'room!booking_room_id_fkey(number), guest!inner(name, phone)',
         )
         .inFilter('status', ['booked', 'checked-in'])
         .order('check_in');
@@ -310,7 +310,7 @@ class DbService {
           'id, closed_at, '
           'booking!inner(id, guest_id, room_id, check_in, check_out, adults, '
           'children, rate, advance, source, status, '
-          'room!inner(number), guest!inner(name, phone))',
+          'room!booking_room_id_fkey(number), guest!inner(name, phone))',
         )
         .eq('status', 'closed')
         .order('closed_at', ascending: false)
@@ -794,7 +794,7 @@ class DbService {
         .from('booking')
         .select(
           'id, check_in, check_out, status, source, adults, rate, '
-          'room!inner(number), guest!inner(name, phone)',
+          'room!booking_room_id_fkey(number), guest!inner(name, phone)',
         )
         .eq(arrivals ? 'check_in' : 'check_out', date)
         .neq('status', 'cancelled')
@@ -808,7 +808,7 @@ class DbService {
         .from('booking')
         .select(
           'id, check_in, check_out, status, source, adults, rate, '
-          'room!inner(number), guest!inner(name, phone)',
+          'room!booking_room_id_fkey(number), guest!inner(name, phone)',
         )
         .eq('status', 'checked-in')
         .order('check_out');
@@ -821,7 +821,7 @@ class DbService {
         .from('folio')
         .select(
           'id, booking_id, '
-          'booking!inner(check_in, check_out, room!inner(number), guest!inner(name, phone))',
+          'booking!inner(check_in, check_out, room!booking_room_id_fkey(number), guest!inner(name, phone))',
         )
         .eq('status', 'open');
     if (rows.isEmpty) return [];
