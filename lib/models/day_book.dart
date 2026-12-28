@@ -69,6 +69,9 @@ class DayBookData {
   final CashHandover? cashHandover;
   final double suggestedOpeningCash;
   final bool gstApplicable;
+  /// Exact opening and closing clock times of the reporting window.
+  final DateTime? openingAt;
+  final DateTime? closingAt;
 
   const DayBookData({
     required this.date,
@@ -84,9 +87,29 @@ class DayBookData {
     this.cashHandover,
     this.suggestedOpeningCash = 0,
     this.gstApplicable = true,
+    this.openingAt,
+    this.closingAt,
   });
 
   bool get reconciled => issues.isEmpty;
+
+  /// First and last recorded receipt/expense timestamp, for a live
+  /// "opening / closing activity" summary.
+  DateTime? get firstActivity {
+    final times = [
+      for (final e in receipts) e.at,
+      for (final e in expenseEntries) e.at,
+    ]..sort();
+    return times.isEmpty ? null : times.first;
+  }
+
+  DateTime? get lastActivity {
+    final times = [
+      for (final e in receipts) e.at,
+      for (final e in expenseEntries) e.at,
+    ]..sort();
+    return times.isEmpty ? null : times.last;
+  }
 
   /// Reconcile the detailed rows against independently computed ledger
   /// totals. Mismatches are surfaced instead of being silently hidden, so the
@@ -105,6 +128,8 @@ class DayBookData {
     CashHandover? cashHandover,
     double suggestedOpeningCash = 0,
     bool gstApplicable = true,
+    DateTime? openingAt,
+    DateTime? closingAt,
   }) {
     final collections = <String, double>{};
     final expenses = <String, double>{};
@@ -172,6 +197,8 @@ class DayBookData {
       cashHandover: cashHandover,
       suggestedOpeningCash: suggestedOpeningCash,
       gstApplicable: gstApplicable,
+      openingAt: openingAt,
+      closingAt: closingAt,
     );
   }
 

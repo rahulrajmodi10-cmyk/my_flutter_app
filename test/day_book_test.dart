@@ -100,6 +100,48 @@ void main() {
     expect(data.issues.any((i) => i.contains('non-positive amount')), isTrue);
   });
 
+  test('report window and first/last activity times are exposed', () {
+    final data = DayBookData.build(
+      date: date,
+      receipts: [
+        DayBookEntry(
+          id: 'r1',
+          title: 'Receipt',
+          subtitle: 'Room 1',
+          method: 'cash',
+          amount: 100,
+          at: DateTime(2026, 12, 21, 8, 15),
+          reference: '#1',
+          receiptNo: 1,
+          isExpense: false,
+        ),
+        DayBookEntry(
+          id: 'r2',
+          title: 'Receipt',
+          subtitle: 'Room 2',
+          method: 'upi',
+          amount: 200,
+          at: DateTime(2026, 12, 21, 19, 45),
+          reference: '#2',
+          receiptNo: 2,
+          isExpense: false,
+        ),
+      ],
+      expenseEntries: const [],
+      arrivals: 0,
+      departures: 0,
+      inHouse: 0,
+      chargesPosted: 0,
+      chargesAmount: 0,
+      openingAt: DateTime(2026, 12, 21, 8),
+      closingAt: DateTime(2026, 12, 21, 20),
+    );
+    expect(data.openingAt, DateTime(2026, 12, 21, 8));
+    expect(data.closingAt, DateTime(2026, 12, 21, 20));
+    expect(data.firstActivity, DateTime(2026, 12, 21, 8, 15));
+    expect(data.lastActivity, DateTime(2026, 12, 21, 19, 45));
+  });
+
   test('daily closing report PDF is generated from day book data', () async {
     final data = DayBookData.build(
       date: date,

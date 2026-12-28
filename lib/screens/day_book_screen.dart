@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:printing/printing.dart';
 
@@ -111,6 +112,11 @@ class _DayBookScreenState extends ConsumerState<DayBookScreen> {
         title: const Text('Day Book'),
         actions: [
           IconButton(
+            tooltip: '12-hour shift report',
+            onPressed: () => context.push('/dashboard/shift-report'),
+            icon: const Icon(Icons.timelapse_rounded),
+          ),
+          IconButton(
             tooltip: 'Pick date',
             onPressed: _pickDate,
             icon: const Icon(Icons.calendar_month),
@@ -138,9 +144,8 @@ class _DayBookScreenState extends ConsumerState<DayBookScreen> {
               padding: const EdgeInsets.fromLTRB(16, 14, 16, 32),
               children: [
                 _DateHero(
-                  date: data.date,
-                  reconciled: data.reconciled,
-                  issues: data.issues.length,
+                  data: data,
+                  use24: use24,
                   onPick: _pickDate,
                   onShare: _sharing ? null : () => _share(data),
                   sharing: _sharing,
@@ -205,17 +210,15 @@ class _DayBookScreenState extends ConsumerState<DayBookScreen> {
 }
 
 class _DateHero extends StatelessWidget {
-  final DateTime date;
-  final bool reconciled;
-  final int issues;
+  final DayBookData data;
+  final bool use24;
   final VoidCallback onPick;
   final VoidCallback? onShare;
   final bool sharing;
 
   const _DateHero({
-    required this.date,
-    required this.reconciled,
-    required this.issues,
+    required this.data,
+    required this.use24,
     required this.onPick,
     required this.onShare,
     required this.sharing,
@@ -223,6 +226,9 @@ class _DateHero extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final date = data.date;
+    final reconciled = data.reconciled;
+    final issues = data.issues.length;
     final isToday = DateUtils.isSameDay(date, DateTime.now());
     return Container(
       padding: const EdgeInsets.all(18),
@@ -293,6 +299,44 @@ class _DateHero extends StatelessWidget {
               ),
             ],
           ),
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.schedule_rounded,
+                    color: AppColors.gold, size: 16),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Opening ${TimeFormat.format(data.openingAt ?? DateTime(date.year, date.month, date.day), use24: use24)}'
+                    '  →  Closing ${TimeFormat.format(data.closingAt ?? DateTime(date.year, date.month, date.day).add(const Duration(days: 1)), use24: use24)}',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (data.firstActivity != null) ...[
+            const SizedBox(height: 5),
+            Text(
+              'First entry ${TimeFormat.format(data.firstActivity!, use24: use24)}'
+              '  ·  Last entry ${TimeFormat.format(data.lastActivity!, use24: use24)}',
+              style: const TextStyle(
+                color: Colors.white70,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
           const SizedBox(height: 14),
           Row(
             children: [

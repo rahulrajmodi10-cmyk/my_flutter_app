@@ -222,6 +222,7 @@ class DashboardScreen extends ConsumerWidget {
               onPayments: () => context.push('/dashboard/payments'),
               onExpenses: () => context.push('/dashboard/expenses'),
               onDayBook: () => context.push('/dashboard/day-book'),
+              onShiftReport: () => context.push('/dashboard/shift-report'),
               onReports: () => context.push('/dashboard/reports'),
               onSettings: () => context.push('/dashboard/settings'),
             ),
@@ -419,6 +420,7 @@ class _QuickActions extends StatelessWidget {
   final VoidCallback onPayments;
   final VoidCallback onExpenses;
   final VoidCallback onDayBook;
+  final VoidCallback onShiftReport;
   final VoidCallback onReports;
   final VoidCallback onSettings;
 
@@ -431,6 +433,7 @@ class _QuickActions extends StatelessWidget {
     required this.onPayments,
     required this.onExpenses,
     required this.onDayBook,
+    required this.onShiftReport,
     required this.onReports,
     required this.onSettings,
   });
@@ -479,6 +482,12 @@ class _QuickActions extends StatelessWidget {
         icon: Icons.menu_book_rounded,
         color: AppColors.goldInk,
         onTap: onDayBook,
+      ),
+      _QuickAction(
+        label: '12-hour report',
+        icon: Icons.timelapse_rounded,
+        color: AppColors.info,
+        onTap: onShiftReport,
       ),
       _QuickAction(
         label: 'Reports',

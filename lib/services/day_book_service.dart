@@ -1,9 +1,10 @@
 import '../models/day_book.dart';
 import 'db_service.dart';
 
-/// Loads everything needed for one day's auto-reconciled closing report.
+/// Loads everything needed for one day's (or one 12-hour shift's)
+/// auto-reconciled closing report.
 ///
-/// All reads are bounded to a local-calendar-day window expressed as UTC ISO
+/// All reads are bounded to a local-calendar-window expressed as UTC ISO
 /// strings, so timestamptz columns (paid_at, incurred_at, posted_at) are not
 /// shifted by the database session's timezone.
 class DayBookService {
@@ -18,20 +19,37 @@ class DayBookService {
   static DateTime startOfDay(DateTime d) =>
       DateTime(d.year, d.month, d.day).toUtc();
 
-  Future<DayBookData> load(DateTime date) async {
+  Future<DayBookData> load(DateTime date) {
     final day = DateTime(date.year, date.month, date.day);
     final from = startOfDay(day);
-    final to = from.add(const Duration(days: 1));
-    final fromIso = from.toIso8601String();
-    final toIso = to.toIso8601String();
+    return loadRange(from: from, to: from.add(const Duration(days: 1)));
+  }
+
+  /// Loads a half-open [from, to) window. When [bookingRows] is supplied,
+  /// arrivals/departures use exact check-in / check-out timestamps instead of
+  /// calendar dates (used by the 12-hour shift report).
+  Future<DayBookData> loadRange({
+    required DateTime from,
+    required DateTime to,
+    List<Map<String, dynamic>>? bookingRows,
+  }) async {
+    final fromUtc = from.toUtc();
+    final toUtc = to.toUtc();
+    final fromIso = fromUtc.toIso8601String();
+    final toIso = toUtc.toIso8601String();
+    final day = DateTime(from.year, from.month, from.day);
     final dayStr = isoDay(day);
 
     // Independent aggregate totals: the reconciliation compares these with
     // the sum of the detailed rows shown in the Day Book.
     final collectionFuture = _db.revenueBetween(fromIso, toIso);
-    final expenseTotalsFuture = _db.expensesByMethodBetween(from, to);
-    final arrivalsFuture = _db.bookingsOnDate(dayStr, arrivals: true);
-    final departuresFuture = _db.bookingsOnDate(dayStr, arrivals: false);
+    final expenseTotalsFuture = _db.expensesByMethodBetween(fromUtc, toUtc);
+    final bookingsOnDateFuture = bookingRows == null
+        ? _db.bookingsOnDate(dayStr, arrivals: true)
+        : Future<List<Map<String, dynamic>>>.value(const []);
+    final departuresOnDateFuture = bookingRows == null
+        ? _db.bookingsOnDate(dayStr, arrivals: false)
+        : Future<List<Map<String, dynamic>>>.value(const []);
     final inHouseFuture = _db.inHouseBookings();
     final chargesFuture = _db.client
         .from('charge')
@@ -44,7 +62,7 @@ class DayBookService {
         .gte('paid_at', fromIso)
         .lt('paid_at', toIso)
         .order('paid_at');
-    final expenseFuture = _db.expenses(from: from, to: to, limit: 1000);
+    final expenseFuture = _db.expenses(from: fromUtc, to: toUtc, limit: 1000);
     final handoverFuture = _db.cashHandoverFor(day);
     final suggestedOpeningFuture = _db.latestCashClosingBefore(day);
     final propertyGstFuture = _db
@@ -52,11 +70,11 @@ class DayBookService {
         .then((p) => p.gstApplicable)
         .catchError((_) => true);
 
-    await Future.wait([
+    await Future.wait<dynamic>([
       collectionFuture,
       expenseTotalsFuture,
-      arrivalsFuture,
-      departuresFuture,
+      bookingsOnDateFuture,
+      departuresOnDateFuture,
       inHouseFuture,
       chargesFuture,
       paymentFuture,
@@ -85,19 +103,31 @@ class DayBookService {
     final folioToBooking = <String, String>{
       for (final f in folios) f['id'] as String: f['booking_id'] as String,
     };
-    final bookingIds = folioToBooking.values.toSet().toList();
-    final bookings = await _rows(
-      table: 'booking',
-      column: 'id',
-      ids: bookingIds,
-      select: 'id, room_id, guest_id',
-    );
+    final bookingMap = <String, Map<String, dynamic>>{
+      for (final b in bookingRows ?? const <Map<String, dynamic>>[])
+        b['id'] as String: b,
+    };
+    final missingBookingIds = folioToBooking.values
+        .where((id) => !bookingMap.containsKey(id))
+        .toSet()
+        .toList();
+    if (missingBookingIds.isNotEmpty) {
+      final extra = await _rows(
+        table: 'booking',
+        column: 'id',
+        ids: missingBookingIds,
+        select: 'id, room_id, guest_id',
+      );
+      for (final b in extra) {
+        bookingMap[b['id'] as String] = b;
+      }
+    }
     final bookingToRoom = <String, String>{
-      for (final b in bookings)
+      for (final b in bookingMap.values)
         b['id'] as String: (b['room_id'] as String?) ?? '',
     };
     final bookingToGuest = <String, String>{
-      for (final b in bookings)
+      for (final b in bookingMap.values)
         b['id'] as String: (b['guest_id'] as String?) ?? '',
     };
     final roomIds = bookingToRoom.values
@@ -168,12 +198,29 @@ class DayBookService {
       (s, v) => s + v,
     );
 
+    final arrivals = bookingRows == null
+        ? (await bookingsOnDateFuture).length
+        : bookingRows
+            .where((b) {
+              final t = effectiveArrival(b);
+              return !t.isBefore(fromUtc) && t.isBefore(toUtc);
+            })
+            .length;
+    final departures = bookingRows == null
+        ? (await departuresOnDateFuture).length
+        : bookingRows
+            .where((b) {
+              final t = effectiveDeparture(b);
+              return !t.isBefore(fromUtc) && t.isBefore(toUtc);
+            })
+            .length;
+
     return DayBookData.build(
       date: day,
       receipts: receipts,
       expenseEntries: expenseEntries,
-      arrivals: (await arrivalsFuture).length,
-      departures: (await departuresFuture).length,
+      arrivals: arrivals,
+      departures: departures,
       inHouse: (await inHouseFuture).length,
       chargesPosted: chargeRows.length,
       chargesAmount: chargeRows.fold<double>(
@@ -185,7 +232,33 @@ class DayBookService {
       cashHandover: await handoverFuture,
       suggestedOpeningCash: await suggestedOpeningFuture ?? 0,
       gstApplicable: await propertyGstFuture,
+      openingAt: fromUtc.toLocal(),
+      closingAt: toUtc.toLocal(),
     );
+  }
+
+  /// Exact arrival clock time for a booking. Prefers the editable actual
+  /// check-in timestamp, falling back to 14:00 on the calendar check-in date.
+  static DateTime effectiveArrival(Map<String, dynamic> b) {
+    final raw = b['actual_check_in_at'] ?? b['check_in_time'];
+    final t = DateTime.tryParse((raw ?? '').toString());
+    if (t != null) return t.toUtc();
+    final d = DateTime.tryParse('${b['check_in']}');
+    return d == null
+        ? DateTime.fromMillisecondsSinceEpoch(0, isUtc: true)
+        : DateTime.utc(d.year, d.month, d.day, 14);
+  }
+
+  /// Exact departure clock time for a booking. Prefers the editable actual
+  /// check-out timestamp, falling back to 12:00 on the calendar check-out date.
+  static DateTime effectiveDeparture(Map<String, dynamic> b) {
+    final raw = b['actual_check_out_at'] ?? b['check_out_time'];
+    final t = DateTime.tryParse((raw ?? '').toString());
+    if (t != null) return t.toUtc();
+    final d = DateTime.tryParse('${b['check_out']}');
+    return d == null
+        ? DateTime.fromMillisecondsSinceEpoch(0, isUtc: true)
+        : DateTime.utc(d.year, d.month, d.day, 12);
   }
 
   Future<List<Map<String, dynamic>>> _rows({

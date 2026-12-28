@@ -44,6 +44,18 @@ class DayBookReportService {
           pw.Text(dateLabel, style: const pw.TextStyle(fontSize: 11)),
           pw.SizedBox(height: 4),
           pw.Text(
+            'Opening: ${TimeFormat.format(data.openingAt ?? DateTime(data.date.year, data.date.month, data.date.day), use24: use24)}'
+            '    →    Closing: ${TimeFormat.format(data.closingAt ?? DateTime(data.date.year, data.date.month, data.date.day).add(const Duration(days: 1)), use24: use24)}',
+            style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold),
+          ),
+          if (data.firstActivity != null)
+            pw.Text(
+              'First entry: ${TimeFormat.format(data.firstActivity!, use24: use24)}'
+              '    |    Last entry: ${TimeFormat.format(data.lastActivity!, use24: use24)}',
+              style: const pw.TextStyle(fontSize: 9),
+            ),
+          pw.SizedBox(height: 4),
+          pw.Text(
             data.reconciled
                 ? 'Auto-reconciled: all checks passed.'
                 : 'Auto-reconciliation raised ${data.issues.length} issue(s): ${data.issues.join('; ')}',
@@ -83,10 +95,10 @@ class DayBookReportService {
               ],
               border: pw.TableBorder.all(color: PdfColors.grey300),
               headerStyle: pw.TextStyle(
-                fontSize: 8.5,
+                fontSize: 9,
                 fontWeight: pw.FontWeight.bold,
               ),
-              cellStyle: const pw.TextStyle(fontSize: 8.5),
+              cellStyle: const pw.TextStyle(fontSize: 9),
               cellAlignments: const {
                 0: pw.Alignment.centerLeft,
                 1: pw.Alignment.centerRight,
@@ -114,7 +126,7 @@ class DayBookReportService {
                 'Billed to folios = room nights and extras added to guest '
                 'bills, not cash received. Cash collected is under Receipts.',
                 style: const pw.TextStyle(
-                  fontSize: 7.5,
+                  fontSize: 9,
                   color: PdfColors.grey700,
                 ),
               ),
@@ -151,10 +163,10 @@ class DayBookReportService {
                       ],
                       border: pw.TableBorder.all(color: PdfColors.grey300),
                       headerStyle: pw.TextStyle(
-                        fontSize: 8,
+                        fontSize: 9,
                         fontWeight: pw.FontWeight.bold,
                       ),
-                      cellStyle: const pw.TextStyle(fontSize: 8),
+                      cellStyle: const pw.TextStyle(fontSize: 9),
                       cellAlignments: const {4: pw.Alignment.centerRight},
                     ),
                     if (data.receipts.length > 60)
@@ -162,7 +174,7 @@ class DayBookReportService {
                         padding: const pw.EdgeInsets.only(top: 4),
                         child: pw.Text(
                           'Showing first 60 of ${data.receipts.length} receipts.',
-                          style: const pw.TextStyle(fontSize: 8),
+                          style: const pw.TextStyle(fontSize: 9),
                         ),
                       ),
                   ],
@@ -191,10 +203,10 @@ class DayBookReportService {
                       ],
                       border: pw.TableBorder.all(color: PdfColors.grey300),
                       headerStyle: pw.TextStyle(
-                        fontSize: 8,
+                        fontSize: 9,
                         fontWeight: pw.FontWeight.bold,
                       ),
-                      cellStyle: const pw.TextStyle(fontSize: 8),
+                      cellStyle: const pw.TextStyle(fontSize: 9),
                       cellAlignments: const {3: pw.Alignment.centerRight},
                     ),
                     if (data.expenseEntries.length > 60)
@@ -202,7 +214,7 @@ class DayBookReportService {
                         padding: const pw.EdgeInsets.only(top: 4),
                         child: pw.Text(
                           'Showing first 60 of ${data.expenseEntries.length} expenses.',
-                          style: const pw.TextStyle(fontSize: 8),
+                          style: const pw.TextStyle(fontSize: 9),
                         ),
                       ),
                   ],
@@ -228,7 +240,7 @@ class DayBookReportService {
           pw.Text(
             'Computer generated - gphms. Cash handover reflects the saved register entry; '
             'opening cash should come from the previous day closing count.',
-            style: const pw.TextStyle(fontSize: 8),
+            style: const pw.TextStyle(fontSize: 9),
           ),
         ],
       ),

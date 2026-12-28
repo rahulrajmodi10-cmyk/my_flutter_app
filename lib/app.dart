@@ -20,6 +20,7 @@ import 'screens/room_board_screen.dart';
 import 'screens/rooms_admin_screen.dart';
 import 'screens/scan_id_screen.dart';
 import 'screens/settings_screen.dart';
+import 'screens/shift_report_screen.dart';
 import 'screens/staff_admin_screen.dart';
 import 'theme/app_theme.dart';
 import 'widgets/auto_update_checker.dart';
@@ -124,6 +125,10 @@ final routerProvider = Provider<GoRouter>((ref) {
                 ),
               ),
             ),
+          ),
+          GoRoute(
+            path: 'shift-report',
+            builder: (c, s) => const ExitGuard(child: ShiftReportScreen()),
           ),
           GoRoute(
             path: 'audit-log',
