@@ -13,20 +13,21 @@ void main() {
       MaterialApp(
         home: Scaffold(
           body: Builder(
-            builder: (ctx) => FilledButton(
-              onPressed: () async {
-                result = await showCheckInDialog(
-                  ctx,
-                  use24: false,
-                  guestName: 'Ravi Kumar',
-                  roomNumber: '101',
-                  initialTime: DateTime(2026, 12, 30, 17, 30),
-                  initialAmount: initialAmount,
-                  initialMethod: initialMethod,
-                );
-              },
-              child: const Text('Open'),
-            ),
+            builder:
+                (ctx) => FilledButton(
+                  onPressed: () async {
+                    result = await showCheckInDialog(
+                      ctx,
+                      use24: false,
+                      guestName: 'Ravi Kumar',
+                      roomNumber: '101',
+                      initialTime: DateTime(2026, 12, 30, 17, 30),
+                      initialAmount: initialAmount,
+                      initialMethod: initialMethod,
+                    );
+                  },
+                  child: const Text('Open'),
+                ),
           ),
         ),
       ),
@@ -42,8 +43,10 @@ void main() {
     final future = openDialog(tester, initialAmount: 500);
     await tester.pumpAndSettle();
 
-    expect(find.text('Check in Ravi Kumar to Room 101? A folio will be opened.'),
-        findsOneWidget);
+    expect(
+      find.text('Check in Ravi Kumar to Room 101? A folio will be opened.'),
+      findsOneWidget,
+    );
     expect(find.text('Cash'), findsOneWidget);
     expect(find.text('UPI'), findsOneWidget);
     expect(find.text('30-12-2026 05:30 PM'), findsOneWidget);
@@ -51,7 +54,9 @@ void main() {
     await tester.tap(find.text('UPI'));
     await tester.pumpAndSettle();
     await tester.enterText(
-        find.widgetWithText(TextField, 'Amount collected now (₹)'), '1200');
+      find.widgetWithText(TextField, 'Amount collected now (₹)'),
+      '1200',
+    );
     await tester.tap(find.widgetWithText(FilledButton, 'Check in'));
     await tester.pumpAndSettle();
 
