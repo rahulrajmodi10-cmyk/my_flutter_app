@@ -28,11 +28,16 @@ Future<CheckInDetails?> showCheckInDialog(
   double initialAmount = 0,
   String initialMethod = 'cash',
 }) {
-  final methods = const ['cash', 'upi'];
+  const methods = ['cash', 'upi'];
   var time = initialTime ?? DateTime.now();
   var method = methods.contains(initialMethod) ? initialMethod : 'cash';
   final amountController = TextEditingController(
-    text: initialAmount > 0 ? initialAmount.toStringAsFixed(0) : '',
+    text:
+        initialAmount > 0
+            ? (initialAmount == initialAmount.roundToDouble()
+                ? initialAmount.toStringAsFixed(0)
+                : initialAmount.toString())
+            : '',
   );
 
   return showDialog<CheckInDetails>(
@@ -128,7 +133,10 @@ Future<CheckInDetails?> showCheckInDialog(
                         ),
                       ],
                       selected: {method},
-                      onSelectionChanged: (s) => setD(() => method = s.first),
+                      onSelectionChanged: (s) {
+                        if (s.isEmpty) return;
+                        setD(() => method = s.first);
+                      },
                     ),
                     const SizedBox(height: 10),
                     TextField(

@@ -7,6 +7,7 @@ import '../providers/auth_provider.dart';
 import '../providers/rooms_provider.dart';
 import '../providers/time_format_provider.dart';
 import '../theme/app_theme.dart';
+import '../utils/payment_method.dart';
 import '../widgets/check_in_dialog.dart';
 import '../widgets/ui_kit.dart';
 
@@ -74,8 +75,15 @@ class BookingsScreen extends ConsumerStatefulWidget {
       );
       _invalidate(ref);
       if (!context.mounted) return;
+      final methodLabel = details.amount > 0
+          ? ' · ${PaymentMethod.label(details.method)}'
+          : '';
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Checked in — Room ${room['number'] ?? '—'} folio opened')),
+        SnackBar(
+          content: Text(
+            'Checked in — Room ${room['number'] ?? '—'} folio opened$methodLabel',
+          ),
+        ),
       );
     } catch (e) {
       if (!context.mounted) return;
