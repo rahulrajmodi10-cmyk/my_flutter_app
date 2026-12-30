@@ -5,7 +5,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../providers/auth_provider.dart';
 import '../providers/rooms_provider.dart';
+import '../providers/time_format_provider.dart';
 import '../theme/app_theme.dart';
+import '../widgets/check_in_dialog.dart';
 import '../widgets/ui_kit.dart';
 
 /// Active reservations and in-house stays. Upcoming ('booked') rows can be
@@ -54,37 +56,22 @@ class BookingsScreen extends ConsumerStatefulWidget {
   ) async {
     final guest = _map(booking['guest']);
     final room = _map(booking['room']);
-    DateTime actual = DateTime.now();
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (c) => StatefulBuilder(builder: (c, setD) => AlertDialog(
-        title: const Text('Check in guest?'),
-        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Check in ${guest['name'] ?? 'this guest'} to Room ${room['number'] ?? '—'}? A folio will be opened.'),
-          const SizedBox(height: 12),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Actual check-in time'),
-            subtitle: Text(DateFormat('d MMM yyyy, hh:mm a').format(actual)),
-            trailing: TextButton(child: const Text('Change'), onPressed: () async {
-              final d = await showDatePicker(context: c, initialDate: actual, firstDate: DateTime(2020), lastDate: DateTime.now().add(const Duration(days: 365)));
-              if (d == null || !c.mounted) return;
-              final t = await showTimePicker(context: c, initialTime: TimeOfDay.fromDateTime(actual));
-              if (t == null) return;
-              setD(() => actual = DateTime(d.year,d.month,d.day,t.hour,t.minute));
-            }),
-          ),
-          const Text('Use back date/time if you are entering this later.', style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
-        ]),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Check in')),
-        ],
-      )),
+    final use24 = ref.read(timeFormatProvider).asData?.value ?? false;
+    final details = await showCheckInDialog(
+      context,
+      use24: use24,
+      guestName: guest['name'] as String?,
+      roomNumber: room['number']?.toString(),
+      initialAmount: (booking['advance'] as num?)?.toDouble() ?? 0,
     );
-    if (ok != true) return;
+    if (details == null) return;
     try {
-      await ref.read(dbProvider).checkInBooking(booking['id'] as String, actualCheckInAt: actual);
+      await ref.read(dbProvider).checkInBooking(
+        booking['id'] as String,
+        actualCheckInAt: details.actualCheckInAt,
+        amountAtCheckIn: details.amount,
+        paymentMethod: details.method,
+      );
       _invalidate(ref);
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(

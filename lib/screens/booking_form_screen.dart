@@ -10,9 +10,12 @@ import '../models/booking.dart';
 import '../models/guest.dart';
 import '../providers/auth_provider.dart';
 import '../providers/rooms_provider.dart';
+import '../providers/time_format_provider.dart';
 import '../services/id_scan_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/gstin_validator.dart';
+import '../utils/payment_method.dart';
+import '../utils/time_format.dart';
 
 class BookingFormScreen extends ConsumerStatefulWidget {
   final String? preselectedRoomId;
@@ -43,6 +46,7 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
   bool _busy = false;
   bool _consent = false;
   bool _checkInNow = false;
+  String _checkInPaymentMethod = 'cash';
   Guest? _foundGuest;
   String? _idType;
   String? _idImagePath;
@@ -411,8 +415,14 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
         ),
       );
       if (_checkInNow) {
-        // Opens the folio (+posts any advance) and marks the room occupied.
-        await db.checkInBooking(booking.id, actualCheckInAt: _actualCheckInAt ?? DateTime.now());
+        // Opens the folio (+posts any advance with the chosen method)
+        // and marks the room occupied.
+        await db.checkInBooking(
+          booking.id,
+          actualCheckInAt: _actualCheckInAt ?? DateTime.now(),
+          amountAtCheckIn: double.tryParse(_advance.text.trim()) ?? 0,
+          paymentMethod: _checkInPaymentMethod,
+        );
       }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -439,6 +449,7 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
   @override
   Widget build(BuildContext context) {
     final board = ref.watch(roomBoardProvider);
+    final use24 = ref.watch(timeFormatProvider).asData?.value ?? false;
     return Scaffold(
       appBar: AppBar(title: const Text('New booking')),
       body: Form(
@@ -843,12 +854,57 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
                       controlAffinity: ListTileControlAffinity.leading,
                       contentPadding: const EdgeInsets.symmetric(horizontal: 8),
                     ),
+                    if (_checkInNow) ...[
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Payment method at check-in',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.navy,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            SegmentedButton<String>(
+                              segments: [
+                                ButtonSegment(
+                                  value: 'cash',
+                                  label: Text(PaymentMethod.label('cash')),
+                                  icon: Icon(PaymentMethod.icon('cash'), size: 18),
+                                ),
+                                ButtonSegment(
+                                  value: 'upi',
+                                  label: Text(PaymentMethod.label('upi')),
+                                  icon: Icon(PaymentMethod.icon('upi'), size: 18),
+                                ),
+                              ],
+                              selected: {_checkInPaymentMethod},
+                              onSelectionChanged: (s) => setState(
+                                () => _checkInPaymentMethod = s.first,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            const Text(
+                              'Advance amount above is posted as the first receipt on the folio.',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: AppColors.textMuted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                     const Divider(height: 1, indent: 16, endIndent: 16),
                     ListTile(
                       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
                       leading: const Icon(Icons.schedule_rounded, color: AppColors.navy),
                       title: const Text('Actual check-in time (optional)', style: TextStyle(fontWeight: FontWeight.w700)),
-                      subtitle: Text(_actualCheckInAt == null ? 'Use now / set backdate-time for late entry' : DateFormat('dd MMM yyyy, hh:mm a').format(_actualCheckInAt!)),
+                      subtitle: Text(_actualCheckInAt == null ? 'Use now / set backdate-time for late entry' : TimeFormat.format(_actualCheckInAt!, use24: use24)),
                       trailing: TextButton(onPressed: () => _pickActualDateTime(true), child: Text(_actualCheckInAt == null ? 'Set' : 'Change')),
                       onTap: () => _pickActualDateTime(true),
                     ),
@@ -856,7 +912,7 @@ class _BookingFormScreenState extends ConsumerState<BookingFormScreen> {
                       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
                       leading: const Icon(Icons.history_toggle_off_rounded, color: AppColors.navy),
                       title: const Text('Actual check-out time (optional)', style: TextStyle(fontWeight: FontWeight.w700)),
-                      subtitle: Text(_actualCheckOutAt == null ? 'Set if entering after guest already left' : DateFormat('dd MMM yyyy, hh:mm a').format(_actualCheckOutAt!)),
+                      subtitle: Text(_actualCheckOutAt == null ? 'Set if entering after guest already left' : TimeFormat.format(_actualCheckOutAt!, use24: use24)),
                       trailing: TextButton(onPressed: () => _pickActualDateTime(false), child: Text(_actualCheckOutAt == null ? 'Set' : 'Change')),
                       onTap: () => _pickActualDateTime(false),
                     ),

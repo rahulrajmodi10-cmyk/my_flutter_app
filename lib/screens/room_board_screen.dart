@@ -4,7 +4,9 @@ import 'package:go_router/go_router.dart';
 
 import '../providers/auth_provider.dart';
 import '../providers/rooms_provider.dart';
+import '../providers/time_format_provider.dart';
 import '../theme/app_theme.dart';
+import '../widgets/check_in_dialog.dart';
 import '../widgets/room_card.dart';
 import '../widgets/ui_kit.dart';
 
@@ -216,8 +218,25 @@ class RoomBoardScreen extends ConsumerStatefulWidget {
     if (action == null || !context.mounted) return;
     switch (action) {
       case 'checkin':
+        final advance = (pending!['advance'] as num?)?.toDouble() ?? 0;
+        final guest = pending['guest'];
+        final guestName = guest is Map ? guest['name'] as String? : null;
+        final use24 = ref.read(timeFormatProvider).asData?.value ?? false;
+        final details = await showCheckInDialog(
+          context,
+          use24: use24,
+          guestName: guestName,
+          roomNumber: item.room.number,
+          initialAmount: advance,
+        );
+        if (details == null || !context.mounted) return;
         try {
-          await db.checkInBooking(pending!['id'] as String);
+          await db.checkInBooking(
+            pending['id'] as String,
+            actualCheckInAt: details.actualCheckInAt,
+            amountAtCheckIn: details.amount,
+            paymentMethod: details.method,
+          );
         } catch (e) {
           if (context.mounted) {
             ScaffoldMessenger.of(context)

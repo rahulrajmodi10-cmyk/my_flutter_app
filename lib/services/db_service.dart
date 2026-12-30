@@ -14,6 +14,7 @@ import '../models/property.dart';
 import '../models/expense.dart';
 import '../models/room.dart';
 import '../models/staff.dart';
+import '../utils/payment_method.dart';
 
 /// Wrap a realtime stream: if the websocket fails (e.g. blocked network /
 /// proxy / no Supabase realtime on the project), fall back to polling REST
@@ -600,8 +601,14 @@ class DbService {
   }
 
   /// Check-in flow: booking -> checked-in, room -> occupied, folio opened,
-  /// and any advance is posted as the first payment (idempotent).
-  Future<void> checkInBooking(String bookingId, {DateTime? actualCheckInAt}) async {
+  /// and the amount collected at check-in (default: booking advance) is posted
+  /// as the first payment with the chosen method (idempotent).
+  Future<void> checkInBooking(
+    String bookingId, {
+    DateTime? actualCheckInAt,
+    double? amountAtCheckIn,
+    String paymentMethod = 'cash',
+  }) async {
     final row = await _client
         .from('booking')
         .select()
@@ -618,15 +625,22 @@ class DbService {
     await setRoomStatus(row['room_id'] as String, 'occupied');
     var folio = await folioForBooking(bookingId);
     folio ??= await openFolio(bookingId);
-    final advance = (row['advance'] as num?)?.toDouble() ?? 0;
-    if (advance > 0) {
+    final collected = amountAtCheckIn ??
+        (row['advance'] as num?)?.toDouble() ??
+        0;
+    final method = paymentMethod.toLowerCase();
+    if (collected > 0) {
       final existing = await _client
           .from('payment')
           .select('id')
           .eq('folio_id', folio.id)
           .limit(1);
       if (existing.isEmpty) {
-        await addPayment(folioId: folio.id, amount: advance, method: 'cash');
+        await addPayment(
+          folioId: folio.id,
+          amount: collected,
+          method: PaymentMethod.all.contains(method) ? method : 'cash',
+        );
       }
     }
   }
