@@ -3,12 +3,12 @@ import 'package:gphms/widgets/check_in_dialog.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
-  Future<CheckInDetails?> openDialog(
-    WidgetTester tester, {
+  Future<void> openDialog(
+    WidgetTester tester,
+    void Function(CheckInDetails?) onResult, {
     double initialAmount = 0,
     String initialMethod = 'cash',
   }) async {
-    CheckInDetails? result;
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -16,14 +16,16 @@ void main() {
             builder:
                 (ctx) => FilledButton(
                   onPressed: () async {
-                    result = await showCheckInDialog(
-                      ctx,
-                      use24: false,
-                      guestName: 'Ravi Kumar',
-                      roomNumber: '101',
-                      initialTime: DateTime(2026, 12, 30, 17, 30),
-                      initialAmount: initialAmount,
-                      initialMethod: initialMethod,
+                    onResult(
+                      await showCheckInDialog(
+                        ctx,
+                        use24: false,
+                        guestName: 'Ravi Kumar',
+                        roomNumber: '101',
+                        initialTime: DateTime(2026, 12, 30, 17, 30),
+                        initialAmount: initialAmount,
+                        initialMethod: initialMethod,
+                      ),
                     );
                   },
                   child: const Text('Open'),
@@ -34,14 +36,13 @@ void main() {
     );
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
-    return result;
   }
 
   testWidgets('check-in dialog offers Cash and UPI and returns chosen method', (
     tester,
   ) async {
-    final future = openDialog(tester, initialAmount: 500);
-    await tester.pumpAndSettle();
+    CheckInDetails? result;
+    await openDialog(tester, (r) => result = r, initialAmount: 500);
 
     expect(
       find.text('Check in Ravi Kumar to Room 101? A folio will be opened.'),
@@ -60,9 +61,9 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Check in'));
     await tester.pumpAndSettle();
 
-    final details = await future;
-    expect(details, isNotNull);
-    expect(details!.method, 'upi');
+    expect(result, isNotNull);
+    final details = result!;
+    expect(details.method, 'upi');
     expect(details.amount, 1200);
     expect(details.actualCheckInAt, DateTime(2026, 12, 30, 17, 30));
   });
@@ -70,15 +71,15 @@ void main() {
   testWidgets('blank amount means no payment and defaults to cash', (
     tester,
   ) async {
-    final future = openDialog(tester);
-    await tester.pumpAndSettle();
+    CheckInDetails? result;
+    await openDialog(tester, (r) => result = r);
 
     await tester.tap(find.widgetWithText(FilledButton, 'Check in'));
     await tester.pumpAndSettle();
 
-    final details = await future;
-    expect(details, isNotNull);
-    expect(details!.amount, 0);
+    expect(result, isNotNull);
+    final details = result!;
+    expect(details.amount, 0);
     expect(details.method, 'cash');
   });
 }
